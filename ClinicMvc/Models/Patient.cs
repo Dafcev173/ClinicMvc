@@ -26,6 +26,7 @@ public class Patient
     [Display(Name = "Телефон")]
     public string? Phone { get; set; }
 
+    [Required(ErrorMessage = "Е-поштата е задолжителна")]
     [EmailAddress(ErrorMessage = "Внесете валидна е-пошта адреса")]
     [Display(Name = "Е-пошта")]
     public string? Email { get; set; }

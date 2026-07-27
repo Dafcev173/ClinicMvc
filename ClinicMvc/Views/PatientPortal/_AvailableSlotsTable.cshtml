@@ -1,4 +1,6 @@
-@* Партиал за листа на слободни термини со копче "Резервирај" - AJAX-загрузена *@
+@* Партиал за листа на слободни термини со копче "Book Appointment" - AJAX-загрузена.
+   Секое времиња е динамички пресметано (не е зачуван ред во базата) - копчето
+   праќа доктор/датум/време директно при закажување. *@
 @model IEnumerable<ClinicMvc.Models.FreeSlot>
 
 @if (!Model.Any())
@@ -17,7 +19,10 @@ else
                         <p class="text-muted small mb-2">@slot.DoctorSpecialty</p>
                         <p class="mb-1"><i class="bi bi-calendar"></i> @slot.Date.ToString("dd.MM.yyyy")</p>
                         <p class="mb-3"><i class="bi bi-clock"></i> @slot.Time.ToString(@"hh\:mm")</p>
-                        <button class="btn btn-primary btn-sm w-100 btn-book" data-id="@slot.Id">
+                        <button class="btn btn-primary btn-sm w-100 btn-book"
+                                data-doctor-id="@slot.DoctorId"
+                                data-date="@slot.Date.ToString("yyyy-MM-dd")"
+                                data-time="@slot.Time.ToString(@"hh\:mm")">
                             Book Appointment
                         </button>
                     </div>

@@ -1,4 +1,4 @@
-@* Partial View за табеларен приказ на термините/слотовите - го користат Index и AJAX повиците *@
+@* Partial View за табеларен приказ на термините - го користат Index и AJAX повиците *@
 @model IEnumerable<Appointment>
 
 <table class="table table-bordered table-hover">
@@ -32,10 +32,8 @@
                     <td>@a.DoctorSpecialty</td>
                     <td>
                         @{
-                            // Секој статус добива своја боја за полесно визуелно снаоѓање
                             var badgeClass = a.Status switch
                             {
-                                "Free"      => "bg-light text-dark border",
                                 "Booked"    => "bg-primary",
                                 "Completed" => "bg-success",
                                 "Cancelled" => "bg-danger",
@@ -45,18 +43,14 @@
                         <span class="badge @badgeClass">@a.Status</span>
                     </td>
                     <td class="text-nowrap">
-                        @* Слот е сè уште слободен - може да се менува/брише слободно *@
-                        @if (a.Status == "Free")
-                        {
-                            <button class="btn btn-sm btn-warning" onclick="openEditModal(@a.Id)" title="Измени слот">
-                                <i class="bi bi-pencil-fill"></i>
-                            </button>
-                            <button class="btn btn-sm btn-danger" onclick="deleteAppointment(@a.Id)" title="Избриши слот">
-                                <i class="bi bi-trash-fill"></i>
-                            </button>
-                        }
+                        <button class="btn btn-sm btn-warning" onclick="openEditModal(@a.Id)" title="Измени термин">
+                            <i class="bi bi-pencil-fill"></i>
+                        </button>
+                        <button class="btn btn-sm btn-danger" onclick="deleteAppointment(@a.Id)" title="Избриши термин">
+                            <i class="bi bi-trash-fill"></i>
+                        </button>
 
-                        @* Резервиран термин - докторот може да го заврши или откаже *@
+                        @* Само резервиран термин може да се заврши или откаже *@
                         @if (a.Status == "Booked")
                         {
                             <button class="btn btn-sm btn-success" onclick="openCompleteModal(@a.Id)" title="Означи завршено">

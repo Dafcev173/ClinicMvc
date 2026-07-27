@@ -10,7 +10,7 @@
     <div class="d-flex gap-2">
         <a id="exportExcelBtn" href="#" class="btn btn-outline-success btn-sm">Export Excel</a>
         <a id="exportPdfBtn" href="#" class="btn btn-outline-danger btn-sm">Export PDF</a>
-        <button class="btn btn-primary" onclick="openCreateModal()">+ Нов термински слот</button>
+        <button class="btn btn-primary" onclick="openCreateModal()">+ Нов термин</button>
     </div>
 </div>
 
@@ -96,9 +96,7 @@
             </button>
         </div>
 
-        @* Контејнер каде AJAX ја вчитува табелата со термини (постоечкиот Partial View).
-           table-responsive овозможува хоризонтално скролање наместо преклопување
-           со панелот за слободни термини кога табелата е преширока за колоната. *@
+        @* Контејнер каде AJAX ја вчитува табелата со термини *@
         <div id="tableContainer" class="table-responsive">
             <div class="text-center py-4">
                 <div class="spinner-border text-primary"></div>
@@ -110,10 +108,7 @@
         <div id="paginationContainer"></div>
     </div>
 
-    @* ─────────── Десна страна (col-md-3): Слободни термини ─────────── *@
-    @* sticky-top го задржува панелот видлив додека се скролува страницата, а
-       внатрешниот overflow-y спречува панелот да ја издолжи целата страница
-       кога има многу доктори со слободни термини. *@
+    @* ─────────── Десна страна (col-md-3): Слободни термини (помош при закажување) ─────────── *@
     <div class="col-md-3">
         <div class="card" style="position: sticky; top: 1rem;">
             <div class="card-header bg-dark text-white">Слободни термини</div>
@@ -143,7 +138,6 @@
                     <input type="date" id="slotsFilterDate" class="form-control form-control-sm" />
                 </div>
 
-                @* Фиксна висина + внатрешен скрол - панелот не ја издолжува страницата *@
                 <div id="slotsContainer" style="max-height: 60vh; overflow-y: auto;">
                     <p class="text-muted small mb-0">Изберете датум за да ги видите слободните термини.</p>
                 </div>
@@ -152,24 +146,19 @@
     </div>
 </div>
 
-@* Модал за креирање и измена на термински слот - САМО Doctor/Date/Time.
-   Пациентот НИКОГАШ не се доделува рачно овде - тоа го прави пациентот сам
-   преку резервација на слотот (PatientPortal). *@
+@* Модал за креирање и измена на термин *@
 <div class="modal fade" id="appointmentModal" tabindex="-1">
     <div class="modal-dialog">
         <div class="modal-content">
             <div class="modal-header bg-dark text-white">
-                <h5 class="modal-title" id="appointmentModalTitle">Нов термински слот</h5>
+                <h5 class="modal-title" id="appointmentModalTitle">Нов термин</h5>
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body">
                 <form id="appointmentForm">
-                    @* Безбедносен токен за заштита од CSRF напади *@
                     @Html.AntiForgeryToken()
-                    @* Скриено поле за ID - 0 значи нов слот, поинаку е измена *@
                     <input type="hidden" id="appointmentId" name="Id" value="0" />
 
-                    @* Dropdown за избор на лекар - се полни преку AJAX *@
                     <div class="mb-3">
                         <label class="form-label">Лекар <span class="text-danger">*</span></label>
                         <select class="form-select" id="doctorId" name="DoctorId" required>
@@ -177,23 +166,41 @@
                         </select>
                     </div>
 
-                    @* Датум на слотот - не смее да биде во минатото *@
+                    <div class="mb-3">
+                        <label class="form-label">Пациент <span class="text-danger">*</span></label>
+                        <select class="form-select" id="patientId" name="PatientId" required>
+                            <option value="">-- Избери пациент --</option>
+                        </select>
+                    </div>
+
                     <div class="mb-3">
                         <label class="form-label">Датум <span class="text-danger">*</span></label>
                         <input type="date" class="form-control" id="appointmentDate"
-                               name="Date" required />
+                               name="AppointmentDate" required />
                     </div>
 
-                    @* Време на слотот - само од фиксната мрежа на секои 30 минути (08:00-16:00),
-                       не смее да се внесе произволно време. Опциите ги генерира JS (fillTimeOptions). *@
                     <div class="mb-3">
                         <label class="form-label">Време <span class="text-danger">*</span></label>
-                        <select class="form-select" id="appointmentTime" name="Time" required>
+                        <select class="form-select" id="appointmentTime" name="AppointmentTime" required>
                             <option value="">-- Избери време --</option>
                         </select>
                     </div>
 
-                    @* Порака за грешка - скриена по default, се прикажува при валидациска грешка *@
+                    <div class="mb-3" id="statusFieldWrapper" style="display:none;">
+                        <label class="form-label">Статус</label>
+                        <select class="form-select" id="status" name="Status">
+                            @foreach (var s in ClinicMvc.Models.AppointmentStatus.All)
+                            {
+                                <option value="@s">@s</option>
+                            }
+                        </select>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label">Белешки</label>
+                        <textarea class="form-control" id="notes" name="Notes" rows="2"></textarea>
+                    </div>
+
                     <div id="appointmentFormErrors" class="alert alert-danger d-none"></div>
                 </form>
             </div>
@@ -214,7 +221,7 @@
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body">
-                <p>Дали сте сигурни дека сакате да го избришете овој термин/слот?</p>
+                <p>Дали сте сигурни дека сакате да го избришете овој термин?</p>
                 <form id="deleteForm">
                     @Html.AntiForgeryToken()
                     <input type="hidden" id="deleteAppointmentId" value="0" />
@@ -285,20 +292,16 @@
 
 @section Scripts {
 <script>
-    // Иницијализација на Bootstrap модали
     const appointmentModal = new bootstrap.Modal(document.getElementById('appointmentModal'));
     const deleteModal      = new bootstrap.Modal(document.getElementById('deleteModal'));
     const completeModal    = new bootstrap.Modal(document.getElementById('completeModal'));
     const cancelModal      = new bootstrap.Modal(document.getElementById('cancelModal'));
 
-    // Глобална променлива за чување на dropdown податоци (лекари) - за модалот
-    let dropdowns = { doctors: [], statuses: [] };
+    let dropdowns = { doctors: [], patients: [], statuses: [] };
 
-    // Глобална состојба на dashboard-от: тековна страница и насока на сортирање.
     let currentPage      = 1;
     let sortDirection     = 'asc';
 
-    // ── Читање на тековните вредности на филтрите од полињата ──────────
     function getFilterParams() {
         return {
             PatientFirstName: $('#filterPatientFirstName').val(),
@@ -313,22 +316,18 @@
         };
     }
 
-    // ── Вчитување на табелата преку AJAX (постоечкиот Partial View _AppointmentsTable) ──
     function loadTable() {
         const params = getFilterParams();
-
         $('#tableContainer').html(`
             <div class="text-center py-4">
                 <div class="spinner-border text-primary"></div>
                 <p class="mt-2">Се вчитува...</p>
             </div>`);
-
         $.get('/Appointments/LoadTable', params, function(html) {
             $('#tableContainer').html(html);
         });
     }
 
-    // ── Вчитување на пагинацијата преку AJAX ────────────────────────────
     function loadPagination() {
         const params = getFilterParams();
         $.get('/Appointments/LoadPagination', params, function(html) {
@@ -336,7 +335,6 @@
         });
     }
 
-    // ── Вчитување на статистиката преку AJAX ────────────────────────────
     function loadStatistics() {
         const params = getFilterParams();
         $.get('/Appointments/LoadStatistics', params, function(html) {
@@ -344,14 +342,12 @@
         });
     }
 
-    // ── Ажурирање на линковите за извоз според тековните филтри ─────────
     function updateExportLinks() {
         const params = new URLSearchParams(getFilterParams()).toString();
         document.getElementById('exportExcelBtn').href = '/Appointments/ExportExcel?' + params;
         document.getElementById('exportPdfBtn').href   = '/Appointments/ExportPdf?' + params;
     }
 
-    // ── Комбинирано освежување: табела + пагинација + статистика ───────
     function refreshAll() {
         loadTable();
         loadPagination();
@@ -359,27 +355,23 @@
         updateExportLinks();
     }
 
-    // ── Комбинирано освежување само на табела + пагинација ──────────────
     function refreshTableOnly() {
         loadTable();
         loadPagination();
         updateExportLinks();
     }
 
-    // ── Смена на страница преку копчињата Претходна/Следна ──────────────
     function goToPage(page) {
         if (page < 1) return;
         currentPage = page;
         refreshTableOnly();
     }
 
-    // ── При промена на филтер - врати се на страница 1 и освежи сè ──────
     function onFilterChanged() {
         currentPage = 1;
         refreshAll();
     }
 
-    // Едноставен debounce за текстуалните полиња
     let debounceTimer;
     function debouncedFilterChange() {
         clearTimeout(debounceTimer);
@@ -411,7 +403,6 @@
         refreshTableOnly();
     }
 
-    // ── При вчитување на страницата ──────────────────────────────────────
     $(document).ready(function() {
         $.get('/Appointments/GetDropdowns', function(data) {
             dropdowns = data;
@@ -422,7 +413,7 @@
         loadFreeSlots();
     });
 
-    // ── Панел за слободни термини (десна страна) ─────────────────────────
+    // ── Панел за слободни термини (десна страна) - помош при закажување, пресметан динамички ──
     function loadFreeSlots() {
         const date = $('#slotsFilterDate').val();
 
@@ -444,25 +435,30 @@
 
     $('#slotsFilterDoctor, #slotsFilterSpecialty, #slotsFilterDate').on('change', loadFreeSlots);
 
-    // ── Полнење на dropdown за лекар во Create/Edit модалот ──────────────
-    function fillDropdowns(selectedDoctorId) {
+    // ── Полнење на dropdown за лекар/пациент во Create/Edit модалот ──────
+    function fillDropdowns(selectedDoctorId, selectedPatientId) {
         const doctorSel  = document.getElementById('doctorId');
         doctorSel.innerHTML  = '<option value="">-- Избери лекар --</option>';
         dropdowns.doctors.forEach(d => {
             doctorSel.appendChild(new Option(d.name, d.id, false, d.id == selectedDoctorId));
         });
+
+        const patientSel = document.getElementById('patientId');
+        patientSel.innerHTML = '<option value="">-- Избери пациент --</option>';
+        dropdowns.patients.forEach(p => {
+            patientSel.appendChild(new Option(p.name, p.id, false, p.id == selectedPatientId));
+        });
     }
 
-    // ── Полнење на dropdown за време - само фиксни термини на секои 30 минути,
-    //    во работно време 08:00-16:00. Ова е единствениот избор - не смее да се
-    //    внесе произволно време (истата мрежа што порано ја користеше панелот
-    //    "Слободни термини" пред слотовите да станат зачувани редови). ──────
+    // ── Полнење на dropdown за време - фиксни термини на секои 30 минути,
+    //    во работно време 08:00-16:00 (истата мрежа што се користи и за
+    //    пресметување на слободните термини). ────────────────────────────
     function fillTimeOptions(selectedTime) {
         const timeSel = document.getElementById('appointmentTime');
         timeSel.innerHTML = '<option value="">-- Избери време --</option>';
 
         const startMinutes = 8 * 60;   // 08:00
-        const endMinutes   = 16 * 60;  // 16:00 (исклучително - последен слот е 15:30)
+        const endMinutes   = 16 * 60;  // 16:00 (исклучително - последен термин е 15:30)
 
         for (let m = startMinutes; m < endMinutes; m += 30) {
             const hh = String(Math.floor(m / 60)).padStart(2, '0');
@@ -472,37 +468,45 @@
         }
     }
 
-    // ── Отвори модал за креирање нов термински слот ──────────────────────
+    // ── Отвори модал за креирање нов термин ──────────────────────────────
     function openCreateModal() {
-        document.getElementById('appointmentModalTitle').textContent = 'Нов термински слот';
+        document.getElementById('appointmentModalTitle').textContent = 'Нов термин';
         document.getElementById('appointmentId').value   = '0';
         document.getElementById('appointmentDate').value = new Date().toISOString().split('T')[0];
+        document.getElementById('notes').value = '';
+        document.getElementById('statusFieldWrapper').style.display = 'none';
         clearAppointmentValidation();
-        fillDropdowns(0);
+        fillDropdowns(0, 0);
         fillTimeOptions('');
         appointmentModal.show();
     }
 
-    // ── Отвори модал за измена на постоечки слободен слот ─────────────────
+    // ── Отвори модал за измена на постоечки термин ───────────────────────
     function openEditModal(id) {
         $.get(`/Appointments/GetById/${id}`, function(a) {
-            document.getElementById('appointmentModalTitle').textContent = 'Измени термински слот';
+            document.getElementById('appointmentModalTitle').textContent = 'Измени термин';
             document.getElementById('appointmentId').value   = a.id;
             document.getElementById('appointmentDate').value = a.appointmentDate?.split('T')[0];
+            document.getElementById('notes').value = a.notes || '';
+            document.getElementById('statusFieldWrapper').style.display = '';
             clearAppointmentValidation();
-            fillDropdowns(a.doctorId);
+            fillDropdowns(a.doctorId, a.patientId);
             fillTimeOptions(a.appointmentTime?.substring(0, 5));
+            document.getElementById('status').value = a.status;
             appointmentModal.show();
         });
     }
 
-    // ── Клиентска валидација на формата за слот ────────────────────────
     function validateAppointmentForm() {
         let isValid = true;
 
         const doctorId = document.getElementById('doctorId');
         if (!doctorId.value) { doctorId.classList.add('is-invalid'); isValid = false; }
         else { doctorId.classList.remove('is-invalid'); doctorId.classList.add('is-valid'); }
+
+        const patientId = document.getElementById('patientId');
+        if (!patientId.value) { patientId.classList.add('is-invalid'); isValid = false; }
+        else { patientId.classList.remove('is-invalid'); patientId.classList.add('is-valid'); }
 
         const appointmentDate = document.getElementById('appointmentDate');
         if (!appointmentDate.value) { appointmentDate.classList.add('is-invalid'); isValid = false; }
@@ -517,12 +521,11 @@
 
     function clearAppointmentValidation() {
         document.getElementById('appointmentFormErrors').classList.add('d-none');
-        ['doctorId', 'appointmentDate', 'appointmentTime'].forEach(id => {
+        ['doctorId', 'patientId', 'appointmentDate', 'appointmentTime'].forEach(id => {
             document.getElementById(id).classList.remove('is-invalid', 'is-valid');
         });
     }
 
-    // ── Зачувај термински слот - Create или Edit зависно од ID ───────────
     function saveAppointment() {
         if (!validateAppointmentForm()) return;
 
@@ -538,10 +541,13 @@
         }
 
         const data = {
-            Id:       id,
-            DoctorId: document.getElementById('doctorId').value,
-            Date:     document.getElementById('appointmentDate').value,
-            Time:     document.getElementById('appointmentTime').value,
+            Id:              id,
+            DoctorId:        document.getElementById('doctorId').value,
+            PatientId:       document.getElementById('patientId').value,
+            AppointmentDate: document.getElementById('appointmentDate').value,
+            AppointmentTime: document.getElementById('appointmentTime').value,
+            Status:          id === '0' ? 'Booked' : document.getElementById('status').value,
+            Notes:           document.getElementById('notes').value,
             __RequestVerificationToken: token
         };
 
@@ -562,7 +568,6 @@
         errDiv.classList.remove('d-none');
     }
 
-    // ── Бришење термин/слот ────────────────────────────────────────────
     function deleteAppointment(id) {
         document.getElementById('deleteAppointmentId').value = id;
         deleteModal.show();
@@ -582,7 +587,6 @@
             });
     }
 
-    // ── Означи термин како завршен ────────────────────────────────────
     function openCompleteModal(id) {
         document.getElementById('completeAppointmentId').value = id;
         document.getElementById('completeNotes').value = '';
@@ -605,7 +609,6 @@
             });
     }
 
-    // ── Откажи резервиран термин (испраќа е-пошта до пациентот) ────────
     function openCancelModal(id) {
         document.getElementById('cancelAppointmentId').value = id;
         document.getElementById('cancelReason').value = '';

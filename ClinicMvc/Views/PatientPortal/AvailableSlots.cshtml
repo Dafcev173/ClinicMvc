@@ -1,4 +1,5 @@
-@* Прелистување и резервирање слободни термини - филтри по специјалност/лекар/датум *@
+@* Прелистување и закажување слободни термини - филтри по специјалност/лекар/датум.
+   Слободните времиња се пресметуваат динамички за избраниот датум (задолжителен). *@
 @model AvailableSlotsViewModel
 @{
     ViewData["Title"] = "Закажи термин";
@@ -22,8 +23,8 @@
                 </select>
             </div>
             <div class="col-md-3">
-                <label class="form-label">Датум</label>
-                <input type="date" id="Date" name="Date" class="form-control" />
+                <label class="form-label">Датум <span class="text-danger">*</span></label>
+                <input type="date" id="Date" name="Date" class="form-control" required />
             </div>
             <div class="col-md-2 d-flex align-items-end">
                 <button type="button" id="btnFilter" class="btn btn-primary w-100">Филтрирај</button>
@@ -34,7 +35,7 @@
 
 <div id="alertBox"></div>
 <div id="slotsContainer">
-    <p class="text-muted">Изберете филтри и кликнете "Филтрирај" за да ги видите достапните термини.</p>
+    <p class="text-muted">Се вчитува...</p>
 </div>
 
 @Html.AntiForgeryToken()
@@ -63,21 +64,26 @@
         function attachBookHandlers() {
             document.querySelectorAll('.btn-book').forEach(btn => {
                 btn.addEventListener('click', async function () {
-                    const slotId = this.dataset.id;
                     this.disabled = true;
+
+                    const body = new URLSearchParams({
+                        doctorId: this.dataset.doctorId,
+                        date: this.dataset.date,
+                        time: this.dataset.time
+                    });
 
                     const response = await fetch('@Url.Action("Book")', {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'RequestVerificationToken': token || '' },
-                        body: 'slotId=' + encodeURIComponent(slotId)
+                        body: body
                     });
 
                     if (response.ok) {
-                        alertBox.innerHTML = '<div class="alert alert-success">Терминот е успешно резервиран! Проверете ја вашата е-пошта за потврда.</div>';
+                        alertBox.innerHTML = '<div class="alert alert-success">Терминот е успешно закажан! Проверете ја вашата е-пошта за потврда.</div>';
                         loadSlots();
                     } else {
                         const data = await response.json().catch(() => null);
-                        const msg = data?.errors?.join(' ') || 'Настана грешка при резервација.';
+                        const msg = data?.errors?.join(' ') || 'Настана грешка при закажување.';
                         alertBox.innerHTML = '<div class="alert alert-danger">' + msg + '</div>';
                         this.disabled = false;
                         loadSlots();
@@ -87,6 +93,9 @@
         }
 
         document.getElementById('btnFilter').addEventListener('click', loadSlots);
+
+        // Датумот по default е денес - слободните времиња секогаш се пресметуваат за конкретен датум
+        document.getElementById('Date').value = new Date().toISOString().split('T')[0];
         loadSlots();
     </script>
 }

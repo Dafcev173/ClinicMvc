@@ -75,26 +75,46 @@ public class PatientPortalController : Controller
         return View(vm);
     }
 
-    /// <summary>GET: /PatientPortal/LoadSlots - AJAX, ги враќа слободните слотови според филтрите.</summary>
+    /// <summary>GET: /PatientPortal/LoadSlots - AJAX, ги враќа слободните времиња според филтрите (задолжителен датум).</summary>
     [HttpGet]
     public async Task<IActionResult> LoadSlots(FreeSlotsFilter filter)
     {
-        var slots = await _appointmentRepository.SearchFreeSlotsAsync(filter);
-        return PartialView("_AvailableSlotsTable", slots);
+        var date = filter.Date ?? DateTime.Today;
+
+        var doctors = (await _doctorRepository.GetAllAsync()).Where(d => d.IsActive);
+        if (filter.DoctorId.HasValue)
+            doctors = doctors.Where(d => d.Id == filter.DoctorId.Value);
+        if (!string.IsNullOrWhiteSpace(filter.Specialty))
+            doctors = doctors.Where(d => d.Specialty == filter.Specialty);
+
+        var result = new List<FreeSlot>();
+        foreach (var doctor in doctors)
+        {
+            var freeTimes = await _appointmentService.GetFreeTimesAsync(doctor.Id, date);
+            result.AddRange(freeTimes.Select(t => new FreeSlot
+            {
+                DoctorId = doctor.Id,
+                DoctorName = doctor.FullName,
+                DoctorSpecialty = doctor.Specialty,
+                Date = date,
+                Time = t
+            }));
+        }
+
+        return PartialView("_AvailableSlotsTable", result.OrderBy(s => s.DoctorName).ThenBy(s => s.Time));
     }
 
     /// <summary>
-    /// POST: /PatientPortal/Book - резервира слободен слот за најавениот пациент.
-    /// Клиентот никогаш не испраќа датум/време рачно - само ID на слотот.
+    /// POST: /PatientPortal/Book - го закажува избраното слободно време за најавениот пациент.
     /// </summary>
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> Book(int slotId)
+    public async Task<IActionResult> Book(int doctorId, DateTime date, TimeSpan time)
     {
         if (!MyPatientId.HasValue)
             return BadRequest(new { success = false, errors = new[] { "Вашата сметка нема поврзан пациентски профил." } });
 
-        var (success, errors) = await _appointmentService.BookAppointmentAsync(slotId, MyPatientId.Value, _currentUser.Username);
+        var (success, errors) = await _appointmentService.BookAppointmentAsync(doctorId, date, time, MyPatientId.Value, _currentUser.Username);
         if (!success)
             return BadRequest(new { success = false, errors });
 

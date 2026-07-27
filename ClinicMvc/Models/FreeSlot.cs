@@ -1,14 +1,13 @@
 namespace ClinicMvc.Models;
 
 /// <summary>
-/// Претставува еден слободен термински слот за конкретен доктор на конкретен датум.
-/// Ова е проекција на ред од APPOINTMENTS со Status = Free (слотовите СЕ зачувани
-/// во базата - ги креира администраторот/докторот однапред, не се пресметуваат динамички).
+/// Претставува едно слободно време за конкретен доктор на конкретен датум.
+/// Ова НЕ е зачуван ред во базата - се пресметува динамички (стандардно работно
+/// време 08:00-16:00 на секои 30 минути, минус времињата кои веќе се закажани
+/// за тој доктор на тој датум).
 /// </summary>
 public class FreeSlot
 {
-    /// <summary>ID на редот во APPOINTMENTS - потребен за резервација (Book).</summary>
-    public int Id { get; set; }
     public int DoctorId { get; set; }
     public string DoctorName { get; set; } = string.Empty;
     public string? DoctorSpecialty { get; set; }
@@ -17,21 +16,12 @@ public class FreeSlot
 }
 
 /// <summary>
-/// Филтри за пребарување на слободни термини - Лекар, Датум, Специјалност.
-/// Ги користат и админ/докторскиот панел за слободни термини и пациентскиот
-/// панел за прелистување и резервирање термини.
+/// Филтри за пребарување слободни термини - Лекар, Датум (задолжителен - слободните
+/// времиња се пресметуваат за конкретен датум), опционо Специјалност.
 /// </summary>
 public class FreeSlotsFilter
 {
     public int? DoctorId { get; set; }
     public string? Specialty { get; set; }
     public DateTime? Date { get; set; }
-}
-
-/// <summary>ViewModel за креирање нов термински слот (Administrator, опционо Doctor).</summary>
-public class CreateSlotViewModel
-{
-    public int DoctorId { get; set; }
-    public DateTime Date { get; set; }
-    public TimeSpan Time { get; set; }
 }

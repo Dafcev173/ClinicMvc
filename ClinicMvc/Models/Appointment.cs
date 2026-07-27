@@ -3,13 +3,14 @@ using System.ComponentModel.DataAnnotations;
 namespace ClinicMvc.Models;
 
 /// <summary>
-/// Модел кој ги претставува податоците за термин / термински слот.
-/// Одговара на табелата APPOINTMENTS во Firebird базата.
+/// Модел кој ги претставува податоците за термин. Одговара на табелата APPOINTMENTS
+/// во Firebird базата.
 ///
-/// НАПОМЕНА (нов модел на закажување): термините повеќе не се внесуваат рачно.
-/// Администраторот (или докторот) прво креира "слот" - термин со Status = Free
-/// и PatientId = NULL. Пациентот подоцна го резервира слотот, при што PatientId
-/// се поставува, а статусот станува Booked.
+/// Термините се закажуваат директно - или од администратор/доктор (со избор на пациент
+/// од листа), или од самиот пациент преку неговиот портал (при што системот му ги
+/// прикажува слободните термини за избраниот доктор/датум - пресметани динамички
+/// според работното време, наспроти веќе закажаните термини - и терминот се создава
+/// веднаш како Booked откако пациентот ќе избере слободно време).
 /// </summary>
 public class Appointment
 {
@@ -18,10 +19,6 @@ public class Appointment
     [Display(Name = "Лекар")]
     public int DoctorId { get; set; }
 
-    /// <summary>
-    /// NULL додека терминот е слободен слот (Status = Free).
-    /// Се поставува во моментот кога пациент го резервира терминот.
-    /// </summary>
     [Display(Name = "Пациент")]
     public int? PatientId { get; set; }
 
@@ -33,9 +30,9 @@ public class Appointment
     [DataType(DataType.Time)]
     public TimeSpan AppointmentTime { get; set; }
 
-    /// <summary>Дозволени вредности: Free, Booked, Completed, Cancelled (CHECK constraint)</summary>
+    /// <summary>Дозволени вредности: Booked, Completed, Cancelled (CHECK constraint)</summary>
     [Display(Name = "Статус")]
-    public string Status { get; set; } = AppointmentStatus.Free;
+    public string Status { get; set; } = AppointmentStatus.Booked;
 
     [Display(Name = "Белешки")]
     public string? Notes { get; set; }
@@ -56,13 +53,12 @@ public class Appointment
     public string? DoctorSpecialty { get; set; }
 }
 
-/// <summary>Статусни константи за термини - ги заменуваат старите Zakazan/Vo tek/Zavrsen/Otkazen.</summary>
+/// <summary>Статусни константи за термини.</summary>
 public static class AppointmentStatus
 {
-    public const string Free = "Free";
     public const string Booked = "Booked";
     public const string Completed = "Completed";
     public const string Cancelled = "Cancelled";
 
-    public static readonly string[] All = { Free, Booked, Completed, Cancelled };
+    public static readonly string[] All = { Booked, Completed, Cancelled };
 }

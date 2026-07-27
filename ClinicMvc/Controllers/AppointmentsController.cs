@@ -8,14 +8,13 @@ using Microsoft.AspNetCore.Mvc.Rendering;
 namespace ClinicMvc.Controllers;
 
 /// <summary>
-/// Контролер за управување со термини / термински слотови (Administrator, Doctor).
+/// Контролер за управување со термини (Administrator, Doctor).
 /// Ги повикува Services слојот за бизнис логика - самиот контролер само ги обликува
 /// HTTP одговорите.
 ///
-/// НОВ МОДЕЛ НА ЗАКАЖУВАЊЕ: администраторот (или докторот) креира однапред слободни
-/// слотови (Create -> CreateSlot). Пациентите ги резервираат преку PatientPortal.
-/// Овде докторот/администраторот може да ги менува/бришe слотовите (додека се Free),
-/// да откажe резервиран термин (Cancel), или да го означи завршен (Complete).
+/// Администраторот/докторот закажува термин директно - избира доктор, пациент,
+/// датум и време (слободните времиња се пресметуваат динамички и се прикажуваат
+/// во панелот "Слободни термини" десно, како помош при изборот - не се задолжителни).
 /// </summary>
 [Authorize(Roles = "Administrator,Doctor")]
 public class AppointmentsController : Controller
@@ -101,8 +100,6 @@ public class AppointmentsController : Controller
         var appointment = await _appointmentRepository.GetByIdAsync(id);
         if (appointment == null) return NotFound();
 
-        // Прегледот на детали е дозволен за сите - ограничувањето по сопственик
-        // е само за менување (Create/Edit/Delete/Cancel/Complete подолу).
         return Json(appointment);
     }
 
@@ -117,44 +114,40 @@ public class AppointmentsController : Controller
             activeDoctors = activeDoctors.Where(d => d.Id == _currentUser.DoctorId.Value);
         }
 
+        var patients = await _patientRepository.GetAllAsync();
+
         return Json(new
         {
             doctors  = activeDoctors.Select(d => new { d.Id, name = d.FullName }),
+            patients = patients.Select(p => new { p.Id, name = p.FullName }),
             statuses = AppointmentStatus.All
         });
     }
 
-    /// <summary>
-    /// POST: /Appointments/Create - креира нов слободен термински слот
-    /// (само Doctor/Specialty/Date/Time - НИКОГАШ пациент или статус рачно).
-    /// </summary>
+    /// <summary>POST: /Appointments/Create - закажува нов термин директно (доктор + пациент избрани рачно).</summary>
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> Create(CreateSlotViewModel model)
+    public async Task<IActionResult> Create(Appointment model)
     {
         if (_currentUser.IsDoctor && model.DoctorId != _currentUser.DoctorId)
             return Forbid();
 
-        var (success, _, errors) = await _appointmentService.CreateSlotAsync(model, _currentUser.Username);
+        var (success, _, errors) = await _appointmentService.CreateAppointmentAsync(model, _currentUser.Username);
         if (!success)
             return BadRequest(new { success = false, errors });
 
         return Ok(new { success = true });
     }
 
-    /// <summary>
-    /// POST: /Appointments/Edit - ги менува основните податоци на еден слот
-    /// (дозволено само додека статусот е Free - откако е резервиран, се менува
-    /// само преку Cancel/Complete).
-    /// </summary>
+    /// <summary>POST: /Appointments/Edit - ги менува податоците на постоечки термин.</summary>
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> Edit(int id, CreateSlotViewModel model)
+    public async Task<IActionResult> Edit(Appointment model)
     {
         if (_currentUser.IsDoctor && model.DoctorId != _currentUser.DoctorId)
             return Forbid();
 
-        var (success, errors) = await _appointmentService.UpdateSlotAsync(id, model, _currentUser.Username);
+        var (success, errors) = await _appointmentService.UpdateAppointmentAsync(model, _currentUser.Username);
         if (!success)
             return BadRequest(new { success = false, errors });
 

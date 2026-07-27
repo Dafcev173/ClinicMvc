@@ -37,6 +37,6 @@ public class EmailSettings
     /// <summary>Контакт информации на клиниката - се вклучуваат во е-пораките за откажување</summary>
     public string ClinicContact { get; set; } = string.Empty;
 
-    /// <summary>Базен URL на апликацијата (за линкот за потврда на е-пошта), пр. https://localhost:5001</summary>
+    /// <summary>Базен URL на апликацијата (за линкот за потврда на е-пошта)</summary>
     public string BaseUrl { get; set; } = string.Empty;
 }

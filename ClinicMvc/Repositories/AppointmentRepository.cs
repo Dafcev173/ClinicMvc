@@ -6,18 +6,16 @@ using Dapper;
 namespace ClinicMvc.Repositories;
 
 /// <summary>
-/// Репозиториум за термини / термински слотови. Поддржува Soft Delete, audit колони и
-/// рестрикција по доктор (за докторска улога која смее да гледа само свои термини).
+/// Репозиториум за термини. Поддржува Soft Delete, audit колони и рестрикција по
+/// доктор (за докторска улога која смее да гледа само свои термини).
 ///
 /// НАПОМЕНА: колоната во базата се вика PARIENTID (историски typo), но полето во
 /// C# моделот е PatientId - алијасирано преку "AS" во сите SELECT изрази подолу.
-/// Колоната сега дозволува NULL бидејќи слободните слотови немаат доделен пациент.
 /// </summary>
 public class AppointmentRepository : IAppointmentRepository
 {
     private readonly IDbConnectionFactory _connectionFactory;
 
-    // LEFT JOIN на PATIENTS бидејќи слободните слотови (PARIENTID = NULL) немаат пациент.
     private const string FromJoinSql = @"
         FROM APPOINTMENTS a
         JOIN      DOCTORS  d ON d.ID = a.DOCTORID
@@ -36,10 +34,6 @@ public class AppointmentRepository : IAppointmentRepository
         _connectionFactory = connectionFactory;
     }
 
-    /// <summary>
-    /// Ги гради WHERE условите за филтрите. Секогаш ISDELETED = FALSE (Soft Delete правило).
-    /// Ако RestrictToDoctorId е поставен (доктор-корисник) - дополнително ги ограничува резултатите.
-    /// </summary>
     private static (string WhereClause, DynamicParameters Parameters) BuildWhereClause(AppointmentFilter filter)
     {
         var sb = new StringBuilder("WHERE a.ISDELETED = FALSE");
@@ -77,8 +71,6 @@ public class AppointmentRepository : IAppointmentRepository
         }
 
         // Безбедносна рестрикција - доктор-корисник смее да гледа само свои термини.
-        // Ова НЕ доаѓа од корисничкиот интерфејс, туку го поставува контролерот
-        // според најавениот корисник, значи не може да се заобиколи преку query string.
         if (filter.RestrictToDoctorId.HasValue)
         {
             sb.Append(" AND a.DOCTORID = @RestrictToDoctorId");
@@ -137,7 +129,6 @@ public class AppointmentRepository : IAppointmentRepository
         var sql = $@"
             SELECT
                 COUNT(*) AS TOTAL,
-                COALESCE(SUM(CASE WHEN a.STATUS = 'Free'      THEN 1 ELSE 0 END), 0) AS FREE,
                 COALESCE(SUM(CASE WHEN a.STATUS = 'Booked'    THEN 1 ELSE 0 END), 0) AS BOOKED,
                 COALESCE(SUM(CASE WHEN a.STATUS = 'Completed' THEN 1 ELSE 0 END), 0) AS COMPLETED,
                 COALESCE(SUM(CASE WHEN a.STATUS = 'Cancelled' THEN 1 ELSE 0 END), 0) AS CANCELLED
@@ -155,41 +146,51 @@ public class AppointmentRepository : IAppointmentRepository
         return await connection.QueryFirstOrDefaultAsync<Appointment>(sql, new { Id = id });
     }
 
-    /// <summary>Креира нов слободен термински слот - PARIENTID = NULL, STATUS = 'Free'.</summary>
-    public async Task<int> CreateSlotAsync(int doctorId, DateTime date, TimeSpan time, string createdBy)
+    public async Task<int> CreateAsync(Appointment appointment, string createdBy)
     {
         using var connection = _connectionFactory.CreateConnection();
         const string sql = @"INSERT INTO APPOINTMENTS
                                 (DOCTORID, PARIENTID, APPOINTMENTDATE, APPOINTMENTTIME, STATUS, NOTES,
                                  ISDELETED, CREATEDON, CREATEDBY)
                               VALUES
-                                (@DoctorId, NULL, @AppointmentDate, @AppointmentTime, @Status, NULL,
+                                (@DoctorId, @PatientId, @AppointmentDate, @AppointmentTime, @Status, @Notes,
                                  FALSE, CURRENT_TIMESTAMP, @CreatedBy)
                               RETURNING ID";
         return await connection.ExecuteScalarAsync<int>(sql, new
         {
-            DoctorId = doctorId,
-            AppointmentDate = date.Date,
-            AppointmentTime = time,
-            Status = AppointmentStatus.Free,
+            appointment.DoctorId,
+            appointment.PatientId,
+            AppointmentDate = appointment.AppointmentDate.Date,
+            appointment.AppointmentTime,
+            appointment.Status,
+            appointment.Notes,
             CreatedBy = createdBy
         });
     }
 
-    public async Task UpdateSlotAsync(int id, int doctorId, DateTime date, TimeSpan time, string modifiedBy)
+    public async Task UpdateAsync(Appointment appointment, string modifiedBy)
     {
         using var connection = _connectionFactory.CreateConnection();
         const string sql = @"UPDATE APPOINTMENTS SET
                                 DOCTORID        = @DoctorId,
+                                PARIENTID       = @PatientId,
                                 APPOINTMENTDATE = @AppointmentDate,
                                 APPOINTMENTTIME = @AppointmentTime,
+                                STATUS          = @Status,
+                                NOTES           = @Notes,
                                 MODIFIEDON      = CURRENT_TIMESTAMP,
                                 MODIFIEDBY      = @ModifiedBy
-                              WHERE ID = @Id AND STATUS = @FreeStatus";
+                              WHERE ID = @Id";
         await connection.ExecuteAsync(sql, new
         {
-            Id = id, DoctorId = doctorId, AppointmentDate = date.Date, AppointmentTime = time,
-            ModifiedBy = modifiedBy, FreeStatus = AppointmentStatus.Free
+            appointment.Id,
+            appointment.DoctorId,
+            appointment.PatientId,
+            AppointmentDate = appointment.AppointmentDate.Date,
+            appointment.AppointmentTime,
+            appointment.Status,
+            appointment.Notes,
+            ModifiedBy = modifiedBy
         });
     }
 
@@ -205,33 +206,6 @@ public class AppointmentRepository : IAppointmentRepository
         await connection.ExecuteAsync(sql, new { Id = id, ModifiedBy = modifiedBy });
     }
 
-    /// <summary>
-    /// Атомска резервација - условот "STATUS = Free" е дел од самиот UPDATE, не претходна проверка,
-    /// за да се избегне "race condition" кога двајца пациенти кликнуваат "Резервирај" во ист момент.
-    /// Ако 0 редови се засегнати, слотот веќе бил зафатен - враќа false.
-    /// </summary>
-    public async Task<bool> BookSlotAsync(int id, int patientId, string modifiedBy)
-    {
-        using var connection = _connectionFactory.CreateConnection();
-        const string sql = @"UPDATE APPOINTMENTS SET
-                                PARIENTID  = @PatientId,
-                                STATUS     = @BookedStatus,
-                                MODIFIEDON = CURRENT_TIMESTAMP,
-                                MODIFIEDBY = @ModifiedBy
-                              WHERE ID = @Id AND STATUS = @FreeStatus AND ISDELETED = FALSE";
-
-        var rowsAffected = await connection.ExecuteAsync(sql, new
-        {
-            Id = id,
-            PatientId = patientId,
-            ModifiedBy = modifiedBy,
-            BookedStatus = AppointmentStatus.Booked,
-            FreeStatus = AppointmentStatus.Free
-        });
-
-        return rowsAffected > 0;
-    }
-
     public async Task UpdateStatusAsync(int id, string newStatus, string modifiedBy, string? notes = null)
     {
         using var connection = _connectionFactory.CreateConnection();
@@ -244,46 +218,37 @@ public class AppointmentRepository : IAppointmentRepository
         await connection.ExecuteAsync(sql, new { Id = id, Status = newStatus, Notes = notes, ModifiedBy = modifiedBy });
     }
 
-    public async Task<IEnumerable<FreeSlot>> SearchFreeSlotsAsync(FreeSlotsFilter filter)
+    public async Task<bool> HasConflictAsync(int doctorId, DateTime date, TimeSpan time, int excludeId)
     {
         using var connection = _connectionFactory.CreateConnection();
-        var sb = new StringBuilder(@"
-            SELECT a.ID, a.DOCTORID,
-                   (d.FIRSTNAME || ' ' || d.LASTNAME) AS DOCTORNAME,
-                   d.SPECIALTY AS DOCTORSPECIALTY,
-                   a.APPOINTMENTDATE AS ""DATE"",
-                   a.APPOINTMENTTIME AS ""TIME""
-            FROM APPOINTMENTS a
-            JOIN DOCTORS d ON d.ID = a.DOCTORID
-            WHERE a.ISDELETED = FALSE AND a.STATUS = @FreeStatus AND d.ISACTIVE = TRUE");
-        var p = new DynamicParameters();
-        p.Add("FreeStatus", AppointmentStatus.Free);
+        const string sql = @"SELECT COUNT(*) FROM APPOINTMENTS
+                              WHERE ISDELETED = FALSE AND DOCTORID = @DoctorId
+                                AND APPOINTMENTDATE = @Date AND APPOINTMENTTIME = @Time
+                                AND STATUS <> @Cancelled
+                                AND ID <> @ExcludeId";
+        var count = await connection.ExecuteScalarAsync<int>(sql, new
+        {
+            DoctorId = doctorId,
+            Date = date.Date,
+            Time = time,
+            Cancelled = AppointmentStatus.Cancelled,
+            ExcludeId = excludeId
+        });
+        return count > 0;
+    }
 
-        if (filter.DoctorId.HasValue)
+    public async Task<IEnumerable<TimeSpan>> GetBookedTimesAsync(int doctorId, DateTime date)
+    {
+        using var connection = _connectionFactory.CreateConnection();
+        const string sql = @"SELECT APPOINTMENTTIME FROM APPOINTMENTS
+                              WHERE ISDELETED = FALSE AND DOCTORID = @DoctorId
+                                AND APPOINTMENTDATE = @Date AND STATUS <> @Cancelled";
+        return await connection.QueryAsync<TimeSpan>(sql, new
         {
-            sb.Append(" AND a.DOCTORID = @DoctorId");
-            p.Add("DoctorId", filter.DoctorId.Value);
-        }
-        if (!string.IsNullOrWhiteSpace(filter.Specialty))
-        {
-            sb.Append(" AND d.SPECIALTY = @Specialty");
-            p.Add("Specialty", filter.Specialty);
-        }
-        if (filter.Date.HasValue)
-        {
-            sb.Append(" AND a.APPOINTMENTDATE = @Date");
-            p.Add("Date", filter.Date.Value.Date);
-        }
-        else
-        {
-            // Без конкретен датум - сепак не прикажувај минати слотови
-            sb.Append(" AND a.APPOINTMENTDATE >= @Today");
-            p.Add("Today", DateTime.Today);
-        }
-
-        sb.Append(" ORDER BY a.APPOINTMENTDATE, a.APPOINTMENTTIME");
-
-        return await connection.QueryAsync<FreeSlot>(sb.ToString(), p);
+            DoctorId = doctorId,
+            Date = date.Date,
+            Cancelled = AppointmentStatus.Cancelled
+        });
     }
 
     public async Task<IEnumerable<Appointment>> GetPatientAppointmentsAsync(int patientId, bool upcomingOnly)
@@ -298,22 +263,5 @@ public class AppointmentRepository : IAppointmentRepository
             ORDER BY a.APPOINTMENTDATE {(upcomingOnly ? "ASC" : "DESC")}, a.APPOINTMENTTIME ASC";
 
         return await connection.QueryAsync<Appointment>(sql, new { PatientId = patientId });
-    }
-
-    public async Task<bool> ExistsAtSlotAsync(int doctorId, DateTime date, TimeSpan time, int excludeId)
-    {
-        using var connection = _connectionFactory.CreateConnection();
-        const string sql = @"SELECT COUNT(*) FROM APPOINTMENTS
-                              WHERE ISDELETED = FALSE AND DOCTORID = @DoctorId
-                                AND APPOINTMENTDATE = @Date AND APPOINTMENTTIME = @Time
-                                AND ID <> @ExcludeId";
-        var count = await connection.ExecuteScalarAsync<int>(sql, new
-        {
-            DoctorId = doctorId,
-            Date = date.Date,
-            Time = time,
-            ExcludeId = excludeId
-        });
-        return count > 0;
     }
 }

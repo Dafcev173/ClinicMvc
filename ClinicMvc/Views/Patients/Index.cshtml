@@ -115,12 +115,12 @@
                         <div class="invalid-feedback">Телефонот смее да содржи само цифри и + знак.</div>
                     </div>
 
-                    @* Е-пошта - незадолжително, но мора да биде во валиден формат *@
+                    @* Е-пошта - ЗАДОЛЖИТЕЛНО (се користи за известувања за термини) *@
                     <div class="mb-3">
-                        <label class="form-label">Е-пошта</label>
+                        <label class="form-label">Е-пошта <span class="text-danger">*</span></label>
                         <input type="text" class="form-control" id="email" name="Email"
                                placeholder="primer@mail.com" />
-                        <div class="invalid-feedback">Внесете валидна е-пошта адреса (пример: ime@mail.com).</div>
+                        <div class="invalid-feedback">Е-поштата е задолжителна и мора да биде во валиден формат (пример: ime@mail.com).</div>
                     </div>
 
                     @* Порака за грешки од серверот - скриена по default *@
@@ -245,12 +245,12 @@
 
         const email = document.getElementById('email');
         const emailRegex = /^[^\s@@]+@@[^\s@@]+\.[^\s@@]+$/;
-        if (email.value.trim() && !emailRegex.test(email.value.trim())) {
+        if (!email.value.trim() || !emailRegex.test(email.value.trim())) {
             email.classList.add('is-invalid');
             isValid = false;
         } else {
             email.classList.remove('is-invalid');
-            if (email.value.trim()) email.classList.add('is-valid');
+            email.classList.add('is-valid');
         }
 
         return isValid;

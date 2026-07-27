@@ -58,9 +58,6 @@ public class AppointmentStatistics
     /// <summary>Вкупен број на термини кои одговараат на филтрите</summary>
     public int Total { get; set; }
 
-    /// <summary>Број на слободни термини (Status = Free)</summary>
-    public int Free { get; set; }
-
     /// <summary>Број на резервирани термини (Status = Booked)</summary>
     public int Booked { get; set; }
 
