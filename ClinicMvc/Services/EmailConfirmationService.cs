@@ -57,14 +57,17 @@ public class EmailConfirmationService : IEmailConfirmationService
         if (string.IsNullOrWhiteSpace(email))
             return genericMessage;
 
-        var user = await _userRepository.GetByEmailAsync(email.Trim());
+        // Бидејќи до 3 сметки можат да делат иста е-пошта, испраќаме нов линк до
+        // СЕКОЈА непотврдена сметка со таа е-пошта - не само до првата пронајдена.
+        var accounts = await _userRepository.GetAllByEmailAsync(email.Trim());
 
-        // Намерно иста генеричка порака без разлика дали сметката постои, дали веќе е
-        // потврдена, итн. - за да не откриваме дали некоја е-пошта е регистрирана.
-        if (user == null || user.EmailConfirmed)
-            return genericMessage;
+        foreach (var account in accounts.Where(a => !a.EmailConfirmed))
+        {
+            await SendConfirmationEmailAsync(account);
+        }
 
-        await SendConfirmationEmailAsync(user);
+        // Намерно иста генеричка порака без разлика дали сметките постојат, дали се
+        // веќе потврдени, итн. - за да не откриваме дали некоја е-пошта е регистрирана.
         return genericMessage;
     }
 

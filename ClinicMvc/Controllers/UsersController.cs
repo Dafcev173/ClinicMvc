@@ -3,6 +3,7 @@ using ClinicMvc.Repositories;
 using ClinicMvc.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Options;
 
 namespace ClinicMvc.Controllers;
 
@@ -19,6 +20,8 @@ public class UsersController : Controller
     private readonly IPasswordHasher     _passwordHasher;
     private readonly IAuditLogRepository _auditLogRepository;
     private readonly ICurrentUserService _currentUser;
+    private readonly IEmailService       _emailService;
+    private readonly EmailSettings       _emailSettings;
 
     public UsersController(
         IUserRepository userRepository,
@@ -26,7 +29,9 @@ public class UsersController : Controller
         IPatientRepository patientRepository,
         IPasswordHasher passwordHasher,
         IAuditLogRepository auditLogRepository,
-        ICurrentUserService currentUser)
+        ICurrentUserService currentUser,
+        IEmailService emailService,
+        IOptions<EmailSettings> emailSettings)
     {
         _userRepository      = userRepository;
         _doctorRepository    = doctorRepository;
@@ -34,6 +39,8 @@ public class UsersController : Controller
         _passwordHasher      = passwordHasher;
         _auditLogRepository  = auditLogRepository;
         _currentUser         = currentUser;
+        _emailService        = emailService;
+        _emailSettings       = emailSettings.Value;
     }
 
     private const int PageSize = 10;
@@ -106,11 +113,41 @@ public class UsersController : Controller
         if (user == null)
             return NotFound(new { success = false, errors = new[] { "Корисникот не постои." } });
 
+        // Requirement 5: испрати известување ПРЕД бришењето (сметката нема да може да прими
+        // е-пошта откако ќе биде трајно избришана). Requirement 6: бидејќи ова е трајно (hard)
+        // бришење на редот во USERS, сметката веднаш престанува да се смета кон лимитот по е-пошта.
+        if (user.Role is "Doctor" or "Patient")
+        {
+            await SendAccountDeletedEmailAsync(user);
+        }
+
         await _userRepository.DeleteAsync(id);
 
         await _auditLogRepository.LogAsync("DELETE", "User", id, _currentUser.Username,
             $"Избришана корисничка сметка '{user.Username}'");
 
         return Ok(new { success = true });
+    }
+
+    /// <summary>Requirement 5: известува дека сметката е избришана, со контакт информации на клиниката.</summary>
+    private async Task SendAccountDeletedEmailAsync(User user)
+    {
+        if (string.IsNullOrWhiteSpace(user.Email))
+            return;
+
+        var subject = $"{_emailSettings.ClinicName} - Вашата сметка е избришана";
+        var body = $@"
+            <p>Здраво,</p>
+            <p>Ве известуваме дека Вашата корисничка сметка ('{System.Net.WebUtility.HtmlEncode(user.Username)}') во
+               {System.Net.WebUtility.HtmlEncode(_emailSettings.ClinicName)} е избришана и повеќе не е активна.</p>
+            <p>Доколку сметате дека ова е грешка или имате прашања, контактирајте нѐ:</p>
+            <p>{System.Net.WebUtility.HtmlEncode(_emailSettings.ClinicContact)}</p>";
+
+        var sent = await _emailService.SendEmailAsync(user.Email, subject, body);
+        if (!sent)
+        {
+            await _auditLogRepository.LogAsync("UPDATE", "User", user.Id, _currentUser.Username,
+                $"Известувањето за бришење на сметката НЕ е испратено (SMTP грешка) - {user.Email}");
+        }
     }
 }

@@ -13,8 +13,14 @@ public interface IUserRepository
     /// <summary>Го враќа корисникот според е-пошта - се користи за проверка на дупликати.</summary>
     Task<User?> GetByEmailAsync(string email);
 
-    /// <summary>Дали веќе постои корисник со дадената е-пошта.</summary>
-    Task<bool> EmailExistsAsync(string email);
+    /// <summary>Ги враќа СИТЕ кориснички сметки со дадената е-пошта (до 3 - сметките можат да делат е-пошта).</summary>
+    Task<IEnumerable<User>> GetAllByEmailAsync(string email);
+
+    /// <summary>
+    /// Број колку сметки веќе постојат со дадената е-пошта. Се користи за да се
+    /// дозволат до 3 сметки по е-пошта адреса (наместо строга уникатност).
+    /// </summary>
+    Task<int> CountByEmailAsync(string email);
 
     /// <summary>Странирана листа на кориснички сметки. page почнува од 1.</summary>
     Task<IEnumerable<User>> GetPagedAsync(int page, int pageSize);
@@ -34,4 +40,7 @@ public interface IUserRepository
 
     /// <summary>Ја враќа корисничката сметка поврзана со конкретен доктор - се користи за е-пошта известувања.</summary>
     Task<User?> GetByDoctorIdAsync(int doctorId);
+
+    /// <summary>Ја враќа корисничката сметка поврзана со конкретен пациент - се користи за е-пошта известувања.</summary>
+    Task<User?> GetByPatientIdAsync(int patientId);
 }

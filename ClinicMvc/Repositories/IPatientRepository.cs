@@ -22,4 +22,10 @@ public interface IPatientRepository
     /// Ги враќа сите претходни термини/прегледи за конкретен пациент - медицинска историја.
     /// </summary>
     Task<IEnumerable<Appointment>> GetMedicalHistoryAsync(int patientId);
+
+    /// <summary>Странирана медицинска историја - за Patient Details страницата. page почнува од 1.</summary>
+    Task<IEnumerable<Appointment>> GetMedicalHistoryPagedAsync(int patientId, int page, int pageSize);
+
+    /// <summary>Вкупен број записи во медицинската историја на пациентот.</summary>
+    Task<int> GetMedicalHistoryCountAsync(int patientId);
 }

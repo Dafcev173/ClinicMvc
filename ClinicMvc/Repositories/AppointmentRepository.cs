@@ -36,7 +36,7 @@ public class AppointmentRepository : IAppointmentRepository
 
     private static (string WhereClause, DynamicParameters Parameters) BuildWhereClause(AppointmentFilter filter)
     {
-        var sb = new StringBuilder("WHERE a.ISDELETED = FALSE");
+        var sb = new StringBuilder("WHERE a.ISDELETED = FALSE AND a.STATUS <> 'Free'");
         var p  = new DynamicParameters();
 
         if (!string.IsNullOrWhiteSpace(filter.PatientFirstName))
@@ -204,6 +204,116 @@ public class AppointmentRepository : IAppointmentRepository
                                   MODIFIEDBY = @ModifiedBy
                               WHERE ID = @Id";
         await connection.ExecuteAsync(sql, new { Id = id, ModifiedBy = modifiedBy });
+    }
+
+    /// <summary>HARD DELETE - трајно го отстранува редот. Го користи Doctor кога брише сопствен слободен слот.</summary>
+    public async Task HardDeleteAsync(int id)
+    {
+        using var connection = _connectionFactory.CreateConnection();
+        const string sql = "DELETE FROM APPOINTMENTS WHERE ID = @Id";
+        await connection.ExecuteAsync(sql, new { Id = id });
+    }
+
+    /// <summary>Го доделува пациент на слободен слот и статусот го менува во Booked.</summary>
+    public async Task BookFreeSlotAsync(int id, int patientId, string modifiedBy)
+    {
+        using var connection = _connectionFactory.CreateConnection();
+        const string sql = @"UPDATE APPOINTMENTS
+                              SET PARIENTID  = @PatientId,
+                                  STATUS     = @Status,
+                                  MODIFIEDON = CURRENT_TIMESTAMP,
+                                  MODIFIEDBY = @ModifiedBy
+                              WHERE ID = @Id";
+        await connection.ExecuteAsync(sql, new
+        {
+            Id = id,
+            PatientId = patientId,
+            Status = AppointmentStatus.Booked,
+            ModifiedBy = modifiedBy
+        });
+    }
+
+    /// <summary>Го ослободува термин (Patient откажување) - PatientId се враќа на NULL, статус Free.</summary>
+    public async Task ReleaseSlotAsync(int id, string modifiedBy)
+    {
+        using var connection = _connectionFactory.CreateConnection();
+        const string sql = @"UPDATE APPOINTMENTS
+                              SET PARIENTID  = NULL,
+                                  STATUS     = @Status,
+                                  MODIFIEDON = CURRENT_TIMESTAMP,
+                                  MODIFIEDBY = @ModifiedBy
+                              WHERE ID = @Id";
+        await connection.ExecuteAsync(sql, new
+        {
+            Id = id,
+            Status = AppointmentStatus.Free,
+            ModifiedBy = modifiedBy
+        });
+    }
+
+    public async Task<Appointment?> GetFreeSlotAsync(int doctorId, DateTime date, TimeSpan time)
+    {
+        using var connection = _connectionFactory.CreateConnection();
+        const string sql = @"SELECT ID, DOCTORID, PARIENTID AS PATIENTID, APPOINTMENTDATE, APPOINTMENTTIME, STATUS, NOTES
+                              FROM APPOINTMENTS
+                              WHERE ISDELETED = FALSE AND DOCTORID = @DoctorId
+                                AND APPOINTMENTDATE = @Date AND APPOINTMENTTIME = @Time
+                                AND STATUS = @Status";
+        return await connection.QueryFirstOrDefaultAsync<Appointment>(sql, new
+        {
+            DoctorId = doctorId,
+            Date = date.Date,
+            Time = time,
+            Status = AppointmentStatus.Free
+        });
+    }
+
+    public async Task<IEnumerable<TimeSpan>> GetFreeSlotTimesAsync(int doctorId, DateTime date)
+    {
+        using var connection = _connectionFactory.CreateConnection();
+        const string sql = @"SELECT APPOINTMENTTIME FROM APPOINTMENTS
+                              WHERE ISDELETED = FALSE AND DOCTORID = @DoctorId
+                                AND APPOINTMENTDATE = @Date AND STATUS = @Status
+                              ORDER BY APPOINTMENTTIME";
+        return await connection.QueryAsync<TimeSpan>(sql, new
+        {
+            DoctorId = doctorId,
+            Date = date.Date,
+            Status = AppointmentStatus.Free
+        });
+    }
+
+    public async Task<IEnumerable<DaySlotSummary>> GetMonthSlotSummaryAsync(int? doctorId, string? specialty, DateTime monthStart, DateTime monthEnd)
+    {
+        using var connection = _connectionFactory.CreateConnection();
+        var sb = new StringBuilder(@"
+            SELECT
+                a.APPOINTMENTDATE AS ""DATE"",
+                SUM(CASE WHEN a.STATUS = 'Free' THEN 1 ELSE 0 END) AS FREECOUNT,
+                COUNT(*) AS TOTALCOUNT
+            FROM APPOINTMENTS a
+            JOIN DOCTORS d ON d.ID = a.DOCTORID
+            WHERE a.ISDELETED = FALSE
+              AND a.STATUS IN ('Free', 'Booked', 'Completed')
+              AND a.APPOINTMENTDATE >= @MonthStart AND a.APPOINTMENTDATE <= @MonthEnd");
+        var p = new DynamicParameters();
+        p.Add("MonthStart", monthStart.Date);
+        p.Add("MonthEnd", monthEnd.Date);
+
+        if (doctorId.HasValue)
+        {
+            sb.Append(" AND a.DOCTORID = @DoctorId");
+            p.Add("DoctorId", doctorId.Value);
+        }
+        if (!string.IsNullOrWhiteSpace(specialty))
+        {
+            sb.Append(" AND d.SPECIALTY = @Specialty");
+            p.Add("Specialty", specialty);
+        }
+
+        sb.Append(" GROUP BY a.APPOINTMENTDATE");
+
+        return await connection.QueryAsync<DaySlotSummary>(sb.ToString(), p);
     }
 
     public async Task UpdateStatusAsync(int id, string newStatus, string modifiedBy, string? notes = null)

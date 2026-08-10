@@ -25,7 +25,8 @@ public class DoctorRepository : IDoctorRepository
     {
         using var connection = _connectionFactory.CreateConnection();
         const string sql = @"SELECT ID, FIRSTNAME, LASTNAME, SPECIALTY, PHONE, ISACTIVE,
-                                     ISDELETED, CREATEDON, CREATEDBY, MODIFIEDON, MODIFIEDBY
+                                     ISDELETED, CREATEDON, CREATEDBY, MODIFIEDON, MODIFIEDBY,
+                                     WORKSTART, WORKEND, SLOTDURATIONMINUTES
                               FROM DOCTORS
                               WHERE ISDELETED = FALSE
                               ORDER BY LASTNAME";
@@ -43,7 +44,8 @@ public class DoctorRepository : IDoctorRepository
 
         const string sql = @"SELECT FIRST @PageSize SKIP @Skip
                                 ID, FIRSTNAME, LASTNAME, SPECIALTY, PHONE, ISACTIVE,
-                                ISDELETED, CREATEDON, CREATEDBY, MODIFIEDON, MODIFIEDBY
+                                ISDELETED, CREATEDON, CREATEDBY, MODIFIEDON, MODIFIEDBY,
+                                WORKSTART, WORKEND, SLOTDURATIONMINUTES
                               FROM DOCTORS
                               WHERE ISDELETED = FALSE
                               ORDER BY LASTNAME";
@@ -62,7 +64,8 @@ public class DoctorRepository : IDoctorRepository
     {
         using var connection = _connectionFactory.CreateConnection();
         const string sql = @"SELECT ID, FIRSTNAME, LASTNAME, SPECIALTY, PHONE, ISACTIVE,
-                                     ISDELETED, CREATEDON, CREATEDBY, MODIFIEDON, MODIFIEDBY
+                                     ISDELETED, CREATEDON, CREATEDBY, MODIFIEDON, MODIFIEDBY,
+                                     WORKSTART, WORKEND, SLOTDURATIONMINUTES
                               FROM DOCTORS WHERE ID = @Id";
         return await connection.QueryFirstOrDefaultAsync<Doctor>(sql, new { Id = id });
     }
@@ -119,6 +122,30 @@ public class DoctorRepository : IDoctorRepository
                                   MODIFIEDBY = @ModifiedBy
                               WHERE ID = @Id";
         await connection.ExecuteAsync(sql, new { Id = id, ModifiedBy = modifiedBy });
+    }
+
+    /// <summary>
+    /// Го зачувува работното време и должината на терминските слотови на докторот.
+    /// Го повикува самиот доктор преку неговата страница за поставки.
+    /// </summary>
+    public async Task UpdateWorkingHoursAsync(int doctorId, TimeSpan workStart, TimeSpan workEnd, int slotDurationMinutes, string modifiedBy)
+    {
+        using var connection = _connectionFactory.CreateConnection();
+        const string sql = @"UPDATE DOCTORS
+                              SET WORKSTART            = @WorkStart,
+                                  WORKEND              = @WorkEnd,
+                                  SLOTDURATIONMINUTES  = @SlotDurationMinutes,
+                                  MODIFIEDON           = CURRENT_TIMESTAMP,
+                                  MODIFIEDBY           = @ModifiedBy
+                              WHERE ID = @Id";
+        await connection.ExecuteAsync(sql, new
+        {
+            Id = doctorId,
+            WorkStart = workStart,
+            WorkEnd = workEnd,
+            SlotDurationMinutes = slotDurationMinutes,
+            ModifiedBy = modifiedBy
+        });
     }
 
     /// <summary>

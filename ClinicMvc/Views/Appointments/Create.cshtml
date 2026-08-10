@@ -17,8 +17,9 @@
     <label asp-for="AppointmentDate">Датум</label>
     <input asp-for="AppointmentDate" type="date" />
 
-    <label asp-for="AppointmentTime">Време</label>
-    <input asp-for="AppointmentTime" type="time" />
+    <label asp-for="AppointmentTime">Време (24ч, 00:00 - 23:59, без AM/PM)</label>
+    <input asp-for="AppointmentTime" type="text" placeholder="чч:мм" maxlength="5"
+           pattern="^([01][0-9]|2[0-3]):[0-5][0-9]$" inputmode="numeric" autocomplete="off" />
 
     <label asp-for="Status">Статус</label>
     <select asp-for="Status" asp-items="(IEnumerable<SelectListItem>)ViewBag.Statuses"></select>

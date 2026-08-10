@@ -1,0 +1,165 @@
+@* Requirement 7/8/9: докторот го поставува работното време, должината на слотовите
+   и генерира слободни термини за избран датум. *@
+@model Doctor
+@{
+    ViewData["Title"] = "Работно време";
+}
+
+<h2>Работно време и термини</h2>
+<p class="text-muted">Поставете го Вашето работно време и должината на еден термин, потоа генерирајте слободни термини за избран датум.</p>
+
+<div class="row">
+    <div class="col-md-5">
+        <div class="card card-body">
+            <h5 class="mb-3">Поставки</h5>
+            <form id="hoursForm">
+                @Html.AntiForgeryToken()
+                <div class="mb-3">
+                    <label class="form-label">Почеток (00:00 - 23:59)</label>
+                    <input type="text" class="form-control" id="workStart"
+                           value="@Model.WorkStart.ToString(@"hh\:mm")"
+                           placeholder="чч:мм" maxlength="5"
+                           pattern="^([01][0-9]|2[0-3]):[0-5][0-9]$"
+                           inputmode="numeric" autocomplete="off" />
+                    <div class="form-text">Формат 24ч (пр. 08:00, 16:00) - без AM/PM.</div>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">Крај (00:00 - 24:00)</label>
+                    <input type="text" class="form-control" id="workEnd"
+                           value="@(Model.WorkEnd == TimeSpan.FromHours(24) ? "24:00" : Model.WorkEnd.ToString(@"hh\:mm"))"
+                           placeholder="чч:мм" maxlength="5"
+                           pattern="^([01][0-9]|2[0-3]):[0-5][0-9]$|^24:00$"
+                           inputmode="numeric" autocomplete="off" />
+                    <div class="form-text">
+                        Формат 24ч (пр. 16:00, 24:00) - без AM/PM. Ако крајот е помал/еднаков на почетокот
+                        (пр. 16:00-00:00), сменатa продолжува во наредниот ден. Внесете <strong>24:00</strong>
+                        за крај точно на полноќ.
+                    </div>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">Должина на термин</label>
+                    <select class="form-select" id="slotDuration">
+                        @foreach (var m in new[] { 5, 10, 15, 20, 25, 30, 60 })
+                        {
+                            if (Model.SlotDurationMinutes == m)
+                            {
+                                <option value="@m" selected>@m минути</option>
+                            }
+                            else
+                            {
+                                <option value="@m">@m минути</option>
+                            }
+                        }
+                    </select>
+                </div>
+                <div id="hoursMsg" class="alert d-none"></div>
+                <button type="button" class="btn btn-primary" onclick="saveHours()">Зачувај</button>
+            </form>
+        </div>
+    </div>
+
+    <div class="col-md-5">
+        <div class="card card-body">
+            <h5 class="mb-3">Генерирај слободни термини</h5>
+            <p class="text-muted small">
+                Ги пополнува термините за избраниот период според работното време и должината погоре.
+                <strong>Пациентите можат да закажуваат само за денови кои веќе имаат генерирани термини</strong> -
+                затоа генерирајте однапред за подолг период (пр. цел месец).
+            </p>
+            <form id="generateForm">
+                @Html.AntiForgeryToken()
+                <div class="row g-2">
+                    <div class="col-6">
+                        <label class="form-label">Од датум</label>
+                        <input type="date" class="form-control" id="fromDate" />
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label">До датум</label>
+                        <input type="date" class="form-control" id="toDate" />
+                    </div>
+                </div>
+                <div class="btn-group btn-group-sm my-2" role="group">
+                    <button type="button" class="btn btn-outline-secondary" onclick="setRange(7)">Следни 7 дена</button>
+                    <button type="button" class="btn btn-outline-secondary" onclick="setRange(30)">Следни 30 дена</button>
+                    <button type="button" class="btn btn-outline-secondary" onclick="setRange(90)">Следни 90 дена</button>
+                </div>
+                <div id="generateMsg" class="alert d-none"></div>
+                <button type="button" class="btn btn-success" onclick="generateSlots()">Генерирај термини</button>
+            </form>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+    function setRange(days) {
+        const from = new Date();
+        const to = new Date();
+        to.setDate(to.getDate() + days - 1);
+        document.getElementById('fromDate').value = from.toISOString().split('T')[0];
+        document.getElementById('toDate').value = to.toISOString().split('T')[0];
+    }
+    setRange(30); // по default - следните 30 дена
+
+    function showMsg(elId, msg, ok) {
+        const el = document.getElementById(elId);
+        el.textContent = msg;
+        el.classList.remove('d-none', 'alert-success', 'alert-danger');
+        el.classList.add(ok ? 'alert-success' : 'alert-danger');
+    }
+
+    function isValid24hTime(value, allow2400) {
+        const re = allow2400
+            ? /^([01][0-9]|2[0-3]):[0-5][0-9]$|^24:00$/
+            : /^([01][0-9]|2[0-3]):[0-5][0-9]$/;
+        return re.test(value);
+    }
+
+    function saveHours() {
+        const token = document.querySelector('#hoursForm input[name="__RequestVerificationToken"]').value;
+        const workStart = $('#workStart').val().trim();
+        const workEnd = $('#workEnd').val().trim();
+
+        if (!isValid24hTime(workStart, false)) {
+            showMsg('hoursMsg', 'Внесете почеток во 24-часовен формат чч:мм (00:00 - 23:59), без AM/PM.', false);
+            return;
+        }
+        if (!isValid24hTime(workEnd, true)) {
+            showMsg('hoursMsg', 'Внесете крај во 24-часовен формат чч:мм (00:00 - 24:00), без AM/PM.', false);
+            return;
+        }
+
+        $.post('/DoctorDashboard/WorkingHours', {
+            workStart: workStart,
+            workEnd: workEnd,
+            slotDurationMinutes: $('#slotDuration').val(),
+            __RequestVerificationToken: token
+        }).done(function () {
+            showMsg('hoursMsg', 'Зачувано.', true);
+        }).fail(function (xhr) {
+            showMsg('hoursMsg', xhr.responseJSON?.errors?.join(' ') || 'Грешка при зачувување.', false);
+        });
+    }
+
+    function generateSlots() {
+        const token = document.querySelector('#generateForm input[name="__RequestVerificationToken"]').value;
+        const fromDate = document.getElementById('fromDate').value;
+        const toDate = document.getElementById('toDate').value;
+
+        if (!fromDate || !toDate) {
+            showMsg('generateMsg', 'Изберете почетен и краен датум.', false);
+            return;
+        }
+
+        $.post('/DoctorDashboard/GenerateSlots', {
+            fromDate: fromDate,
+            toDate: toDate,
+            __RequestVerificationToken: token
+        }).done(function (res) {
+            showMsg('generateMsg', `Генерирани ${res.generated} нови термини за периодот ${fromDate} - ${toDate}.`, true);
+        }).fail(function (xhr) {
+            showMsg('generateMsg', xhr.responseJSON?.errors?.join(' ') || 'Грешка при генерирање.', false);
+        });
+    }
+</script>
+}

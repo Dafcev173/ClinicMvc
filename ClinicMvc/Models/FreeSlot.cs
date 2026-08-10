@@ -25,3 +25,14 @@ public class FreeSlotsFilter
     public string? Specialty { get; set; }
     public DateTime? Date { get; set; }
 }
+
+/// <summary>
+/// Сумарен преглед за еден датум во месечниот календар на пациентскиот портал -
+/// колку слотови се слободни и колку вкупно постојат за тој датум (сите доктори/филтер).
+/// </summary>
+public class DaySlotSummary
+{
+    public DateTime Date { get; set; }
+    public int FreeCount { get; set; }
+    public int TotalCount { get; set; }
+}

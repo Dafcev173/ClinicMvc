@@ -56,9 +56,11 @@ public class Appointment
 /// <summary>Статусни константи за термини.</summary>
 public static class AppointmentStatus
 {
+    /// <summary>Слободен слот - генериран од доктор, без доделен пациент (PatientId = NULL).</summary>
+    public const string Free = "Free";
     public const string Booked = "Booked";
     public const string Completed = "Completed";
     public const string Cancelled = "Cancelled";
 
-    public static readonly string[] All = { Booked, Completed, Cancelled };
+    public static readonly string[] All = { Free, Booked, Completed, Cancelled };
 }

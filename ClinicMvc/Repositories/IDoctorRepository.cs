@@ -20,6 +20,9 @@ public interface IDoctorRepository
     Task<int> CreateAsync(Doctor doctor, string createdBy);
     Task UpdateAsync(Doctor doctor, string modifiedBy);
     Task DeleteAsync(int id, string modifiedBy);
+
+    /// <summary>Го зачувува работното време и должината на слотовите за доктор (Requirement 7/8).</summary>
+    Task UpdateWorkingHoursAsync(int doctorId, TimeSpan workStart, TimeSpan workEnd, int slotDurationMinutes, string modifiedBy);
     Task<IEnumerable<string>> GetSpecialtiesAsync();
     Task<IEnumerable<Appointment>> GetTodayScheduleAsync(int doctorId);
 }

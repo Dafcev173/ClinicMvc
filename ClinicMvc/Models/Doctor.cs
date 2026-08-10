@@ -36,6 +36,21 @@ public class Doctor
     /// <summary>Soft delete - true значи докторот е "избришан" но записот сепак постои во базата</summary>
     public bool IsDeleted { get; set; } = false;
 
+    /// <summary>Почеток на работното време на докторот (пр. 08:00). Секој доктор може да го конфигурира сам.</summary>
+    [Display(Name = "Почеток на работно време")]
+    public TimeSpan WorkStart { get; set; } = new TimeSpan(8, 0, 0);
+
+    /// <summary>
+    /// Крај на работното време на докторот (пр. 16:00). Ако е помал или еднаков на WorkStart
+    /// (пр. смена 16:00-00:00), се третира како продолжување во наредниот ден.
+    /// </summary>
+    [Display(Name = "Крај на работно време")]
+    public TimeSpan WorkEnd { get; set; } = new TimeSpan(16, 0, 0);
+
+    /// <summary>Должина на еден термински слот во минути. Дозволени: 5, 10, 15, 20, 25, 30, 60.</summary>
+    [Display(Name = "Должина на термин (мин.)")]
+    public int SlotDurationMinutes { get; set; } = 30;
+
     // Audit полиња - кој и кога креирал/изменил
     public DateTime CreatedOn { get; set; }
     public string? CreatedBy { get; set; }

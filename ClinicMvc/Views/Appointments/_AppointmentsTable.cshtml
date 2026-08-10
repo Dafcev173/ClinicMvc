@@ -1,5 +1,6 @@
 @* Partial View за табеларен приказ на термините - го користат Index и AJAX повиците *@
 @model IEnumerable<Appointment>
+@inject ClinicMvc.Services.ICurrentUserService CurrentUser
 
 <table class="table table-bordered table-hover">
     <thead class="table-dark">
@@ -34,6 +35,7 @@
                         @{
                             var badgeClass = a.Status switch
                             {
+                                "Free"      => "bg-secondary",
                                 "Booked"    => "bg-primary",
                                 "Completed" => "bg-success",
                                 "Cancelled" => "bg-danger",
@@ -46,9 +48,14 @@
                         <button class="btn btn-sm btn-warning" onclick="openEditModal(@a.Id)" title="Измени термин">
                             <i class="bi bi-pencil-fill"></i>
                         </button>
-                        <button class="btn btn-sm btn-danger" onclick="deleteAppointment(@a.Id)" title="Избриши термин">
-                            <i class="bi bi-trash-fill"></i>
-                        </button>
+                        @* Requirement 1/2: Doctor смее да брише (трајно) само сопствени СЛОБОДНИ ('Free') слотови;
+                           Administrator брише (soft delete) секаде. *@
+                        @if (CurrentUser.IsAdministrator || (CurrentUser.IsDoctor && a.Status == "Free"))
+                        {
+                            <button class="btn btn-sm btn-danger" onclick="deleteAppointment(@a.Id)" title="Избриши термин">
+                                <i class="bi bi-trash-fill"></i>
+                            </button>
+                        }
 
                         @* Само резервиран термин може да се заврши или откаже *@
                         @if (a.Status == "Booked")

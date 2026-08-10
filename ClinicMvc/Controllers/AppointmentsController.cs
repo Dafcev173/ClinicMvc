@@ -57,14 +57,21 @@ public class AppointmentsController : Controller
         return View(vm);
     }
 
-    // Забелешка: LoadTable/LoadPagination/LoadStatistics НЕ ја ограничуваат листата
-    // само на сопствениот доктор - секој логиран доктор може да ги гледа и филтрира
-    // термините на сите доктори (потребно за филтерот "Ime на лекар" да работи correctno).
-    // Ограничувањето по сопственик останува само на акциите кои МЕНУВААТ податоци.
+    // Requirement 4: докторите смеат да ги гледаат/филтрираат ИСКЛУЧИВО сопствените термини -
+    // без разлика што праќа клиентот во filter.RestrictToDoctorId, серверски секогаш го
+    // присилуваме на _currentUser.DoctorId за логираните доктори (администраторот не е ограничен).
+    private void EnforceDoctorScope(AppointmentFilter filter)
+    {
+        if (_currentUser.IsDoctor && _currentUser.DoctorId.HasValue)
+        {
+            filter.RestrictToDoctorId = _currentUser.DoctorId.Value;
+        }
+    }
 
     [HttpGet]
     public async Task<IActionResult> LoadTable(AppointmentFilter filter)
     {
+        EnforceDoctorScope(filter);
         var appointments = await _appointmentRepository.SearchAsync(filter);
         return PartialView("_AppointmentsTable", appointments);
     }
@@ -72,6 +79,7 @@ public class AppointmentsController : Controller
     [HttpGet]
     public async Task<IActionResult> LoadPagination(AppointmentFilter filter)
     {
+        EnforceDoctorScope(filter);
         var totalCount = await _appointmentRepository.CountAsync(filter);
         var currentPage = filter.Page < 1 ? 1 : filter.Page;
         var totalPages  = (int)Math.Ceiling(totalCount / (double)AppointmentFilter.PageSize);
@@ -90,6 +98,7 @@ public class AppointmentsController : Controller
     [HttpGet]
     public async Task<IActionResult> LoadStatistics(AppointmentFilter filter)
     {
+        EnforceDoctorScope(filter);
         var stats = await _appointmentRepository.GetStatisticsAsync(filter);
         return PartialView("_Statistics", stats);
     }
@@ -99,6 +108,10 @@ public class AppointmentsController : Controller
     {
         var appointment = await _appointmentRepository.GetByIdAsync(id);
         if (appointment == null) return NotFound();
+
+        // Requirement 4: доктор не смее ниту да ги гледа деталите на туѓ термин.
+        if (_currentUser.IsDoctor && appointment.DoctorId != _currentUser.DoctorId)
+            return Forbid();
 
         return Json(appointment);
     }
@@ -154,11 +167,32 @@ public class AppointmentsController : Controller
         return Ok(new { success = true });
     }
 
-    [Authorize(Roles = "Administrator")]
+    /// <summary>
+    /// POST: /Appointments/Delete
+    /// Requirement 1/2/4: различно однесување во зависност од улогата -
+    ///  - Administrator: soft delete (постоечко однесување, важи за секој термин).
+    ///  - Doctor: трајно (hard) бришење, ама само на СОПСТВЕН слободен ('Free') слот -
+    ///    резервиран термин на друг доктор или туѓ распоред не смее да се бришат.
+    /// </summary>
     [HttpPost]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Delete(int id)
     {
+        if (_currentUser.IsDoctor)
+        {
+            if (!_currentUser.DoctorId.HasValue)
+                return Forbid();
+
+            var (success, errors) = await _appointmentService.DeleteOwnSlotAsync(id, _currentUser.DoctorId.Value, _currentUser.Username);
+            if (!success)
+                return BadRequest(new { success = false, errors });
+
+            return Ok(new { success = true });
+        }
+
+        if (!_currentUser.IsAdministrator)
+            return Forbid();
+
         await _appointmentService.DeleteAppointmentAsync(id, _currentUser.Username);
         return Ok(new { success = true });
     }
@@ -213,6 +247,7 @@ public class AppointmentsController : Controller
     [HttpGet]
     public async Task<IActionResult> ExportExcel(AppointmentFilter filter)
     {
+        EnforceDoctorScope(filter);
         filter.Page = 1;
 
         var appointments = await GetAllFilteredAsync(filter);
@@ -227,6 +262,7 @@ public class AppointmentsController : Controller
     [HttpGet]
     public async Task<IActionResult> ExportPdf(AppointmentFilter filter)
     {
+        EnforceDoctorScope(filter);
         filter.Page = 1;
 
         var appointments = await GetAllFilteredAsync(filter);

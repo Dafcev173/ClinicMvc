@@ -39,12 +39,18 @@ public class UserRepository : IUserRepository
         return await connection.QueryFirstOrDefaultAsync<User>(sql, new { Email = email });
     }
 
-    public async Task<bool> EmailExistsAsync(string email)
+    public async Task<IEnumerable<User>> GetAllByEmailAsync(string email)
+    {
+        using var connection = _connectionFactory.CreateConnection();
+        var sql = $"SELECT {SelectColumns} FROM USERS WHERE UPPER(EMAIL) = UPPER(@Email)";
+        return await connection.QueryAsync<User>(sql, new { Email = email });
+    }
+
+    public async Task<int> CountByEmailAsync(string email)
     {
         using var connection = _connectionFactory.CreateConnection();
         const string sql = "SELECT COUNT(*) FROM USERS WHERE UPPER(EMAIL) = UPPER(@Email)";
-        var count = await connection.ExecuteScalarAsync<int>(sql, new { Email = email });
-        return count > 0;
+        return await connection.ExecuteScalarAsync<int>(sql, new { Email = email });
     }
 
     /// <summary>Странирана листа на кориснички сметки - 10 по страница.</summary>
@@ -110,6 +116,13 @@ public class UserRepository : IUserRepository
         using var connection = _connectionFactory.CreateConnection();
         var sql = $"SELECT {SelectColumns} FROM USERS WHERE DOCTORID = @DoctorId";
         return await connection.QueryFirstOrDefaultAsync<User>(sql, new { DoctorId = doctorId });
+    }
+
+    public async Task<User?> GetByPatientIdAsync(int patientId)
+    {
+        using var connection = _connectionFactory.CreateConnection();
+        var sql = $"SELECT {SelectColumns} FROM USERS WHERE PATIENTID = @PatientId";
+        return await connection.QueryFirstOrDefaultAsync<User>(sql, new { PatientId = patientId });
     }
 
     public async Task ConfirmEmailAsync(int userId)

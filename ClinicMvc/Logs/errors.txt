@@ -1412,3 +1412,107 @@ Stack Trace:
    at ClinicMvc.Services.SmtpEmailService.SendEmailAsync(String toAddress, String subject, String htmlBody) in C:\Users\Slave\Desktop\ClinicMvc\ClinicMvc\Services\SmtpEmailService.cs:line 55
 ========================================================
 
+========================================================
+Дата и време: 2026-07-30 08:45:30
+HTTP метод:   POST
+URL:          /Patients/Create
+Контролер:    Patients
+Акција:       Create
+Тип грешка:   FirebirdSql.Data.FirebirdClient.FbException
+Порака:       violation of PRIMARY or UNIQUE KEY constraint "UQ_PATIENTS_EMBG" on table "PATIENTS"
+Problematic key value is ("EMBG" = '1234567891234')
+Stack Trace:
+   at FirebirdSql.Data.FirebirdClient.FbCommand.ExecuteScalarAsync(CancellationToken cancellationToken)
+   at Dapper.SqlMapper.ExecuteScalarImplAsync[T](IDbConnection cnn, CommandDefinition command) in /_/Dapper/SqlMapper.Async.cs:line 1241
+   at ClinicMvc.Repositories.PatientRepository.CreateAsync(Patient patient, String createdBy) in C:\Users\Slave\Desktop\ClinicMvc\ClinicMvc\Repositories\PatientRepository.cs:line 104
+   at ClinicMvc.Controllers.PatientsController.Create(Patient patient) in C:\Users\Slave\Desktop\ClinicMvc\ClinicMvc\Controllers\PatientsController.cs:line 106
+   at Microsoft.AspNetCore.Mvc.Infrastructure.ActionMethodExecutor.TaskOfIActionResultExecutor.Execute(ActionContext actionContext, IActionResultTypeMapper mapper, ObjectMethodExecutor executor, Object controller, Object[] arguments)
+   at Microsoft.AspNetCore.Mvc.Infrastructure.ControllerActionInvoker.<InvokeActionMethodAsync>g__Awaited|12_0(ControllerActionInvoker invoker, ValueTask`1 actionResultValueTask)
+   at Microsoft.AspNetCore.Mvc.Infrastructure.ControllerActionInvoker.<InvokeNextActionFilterAsync>g__Awaited|10_0(ControllerActionInvoker invoker, Task lastTask, State next, Scope scope, Object state, Boolean isCompleted)
+   at Microsoft.AspNetCore.Mvc.Infrastructure.ControllerActionInvoker.Rethrow(ActionExecutedContextSealed context)
+   at Microsoft.AspNetCore.Mvc.Infrastructure.ControllerActionInvoker.Next(State& next, Scope& scope, Object& state, Boolean& isCompleted)
+   at Microsoft.AspNetCore.Mvc.Infrastructure.ControllerActionInvoker.<InvokeInnerFilterAsync>g__Awaited|13_0(ControllerActionInvoker invoker, Task lastTask, State next, Scope scope, Object state, Boolean isCompleted)
+   at Microsoft.AspNetCore.Mvc.Infrastructure.ResourceInvoker.<InvokeNextResourceFilter>g__Awaited|25_0(ResourceInvoker invoker, Task lastTask, State next, Scope scope, Object state, Boolean isCompleted)
+   at Microsoft.AspNetCore.Mvc.Infrastructure.ResourceInvoker.Rethrow(ResourceExecutedContextSealed context)
+   at Microsoft.AspNetCore.Mvc.Infrastructure.ResourceInvoker.Next(State& next, Scope& scope, Object& state, Boolean& isCompleted)
+   at Microsoft.AspNetCore.Mvc.Infrastructure.ResourceInvoker.<InvokeFilterPipelineAsync>g__Awaited|20_0(ResourceInvoker invoker, Task lastTask, State next, Scope scope, Object state, Boolean isCompleted)
+   at Microsoft.AspNetCore.Mvc.Infrastructure.ResourceInvoker.<InvokeAsync>g__Awaited|17_0(ResourceInvoker invoker, Task task, IDisposable scope)
+   at Microsoft.AspNetCore.Mvc.Infrastructure.ResourceInvoker.<InvokeAsync>g__Awaited|17_0(ResourceInvoker invoker, Task task, IDisposable scope)
+   at Microsoft.AspNetCore.Authorization.AuthorizationMiddleware.Invoke(HttpContext context)
+   at Microsoft.AspNetCore.Authentication.AuthenticationMiddleware.Invoke(HttpContext context)
+   at ClinicMvc.Middleware.GlobalExceptionMiddleware.InvokeAsync(HttpContext context, IErrorLogger errorLogger) in C:\Users\Slave\Desktop\ClinicMvc\ClinicMvc\Middleware\GlobalExceptionMiddleware.cs:line 46
+Внатрешна грешка (InnerException):
+violation of PRIMARY or UNIQUE KEY constraint "UQ_PATIENTS_EMBG" on table "PATIENTS"
+Problematic key value is ("EMBG" = '1234567891234')
+========================================================
+
+========================================================
+Дата и време: 2026-07-31 09:36:32
+HTTP метод:   POST
+URL:          /Account/Register
+Контролер:    Account
+Акција:       Register
+Тип грешка:   FirebirdSql.Data.FirebirdClient.FbException
+Порака:       attempt to store duplicate value (visible to active transactions) in unique index "UX_USERS_EMAIL"
+Problematic key value is ("EMAIL" = 'berzherk2004@gmail.com')
+Stack Trace:
+   at FirebirdSql.Data.FirebirdClient.FbCommand.ExecuteScalarAsync(CancellationToken cancellationToken)
+   at Dapper.SqlMapper.ExecuteScalarImplAsync[T](IDbConnection cnn, CommandDefinition command) in /_/Dapper/SqlMapper.Async.cs:line 1241
+   at ClinicMvc.Repositories.UserRepository.CreateAsync(User user) in C:\Users\Slave\Desktop\ClinicMvc\ClinicMvc\Repositories\UserRepository.cs:line 93
+   at ClinicMvc.Services.PatientAccountService.RegisterAsync(RegisterViewModel model) in C:\Users\Slave\Desktop\ClinicMvc\ClinicMvc\Services\PatientAccountService.cs:line 69
+   at ClinicMvc.Controllers.AccountController.Register(RegisterViewModel model) in C:\Users\Slave\Desktop\ClinicMvc\ClinicMvc\Controllers\AccountController.cs:line 128
+   at Microsoft.AspNetCore.Mvc.Infrastructure.ActionMethodExecutor.TaskOfIActionResultExecutor.Execute(ActionContext actionContext, IActionResultTypeMapper mapper, ObjectMethodExecutor executor, Object controller, Object[] arguments)
+   at Microsoft.AspNetCore.Mvc.Infrastructure.ControllerActionInvoker.<InvokeActionMethodAsync>g__Awaited|12_0(ControllerActionInvoker invoker, ValueTask`1 actionResultValueTask)
+   at Microsoft.AspNetCore.Mvc.Infrastructure.ControllerActionInvoker.<InvokeNextActionFilterAsync>g__Awaited|10_0(ControllerActionInvoker invoker, Task lastTask, State next, Scope scope, Object state, Boolean isCompleted)
+   at Microsoft.AspNetCore.Mvc.Infrastructure.ControllerActionInvoker.Rethrow(ActionExecutedContextSealed context)
+   at Microsoft.AspNetCore.Mvc.Infrastructure.ControllerActionInvoker.Next(State& next, Scope& scope, Object& state, Boolean& isCompleted)
+   at Microsoft.AspNetCore.Mvc.Infrastructure.ControllerActionInvoker.<InvokeInnerFilterAsync>g__Awaited|13_0(ControllerActionInvoker invoker, Task lastTask, State next, Scope scope, Object state, Boolean isCompleted)
+   at Microsoft.AspNetCore.Mvc.Infrastructure.ResourceInvoker.<InvokeNextResourceFilter>g__Awaited|25_0(ResourceInvoker invoker, Task lastTask, State next, Scope scope, Object state, Boolean isCompleted)
+   at Microsoft.AspNetCore.Mvc.Infrastructure.ResourceInvoker.Rethrow(ResourceExecutedContextSealed context)
+   at Microsoft.AspNetCore.Mvc.Infrastructure.ResourceInvoker.Next(State& next, Scope& scope, Object& state, Boolean& isCompleted)
+   at Microsoft.AspNetCore.Mvc.Infrastructure.ResourceInvoker.<InvokeFilterPipelineAsync>g__Awaited|20_0(ResourceInvoker invoker, Task lastTask, State next, Scope scope, Object state, Boolean isCompleted)
+   at Microsoft.AspNetCore.Mvc.Infrastructure.ResourceInvoker.<InvokeAsync>g__Awaited|17_0(ResourceInvoker invoker, Task task, IDisposable scope)
+   at Microsoft.AspNetCore.Mvc.Infrastructure.ResourceInvoker.<InvokeAsync>g__Awaited|17_0(ResourceInvoker invoker, Task task, IDisposable scope)
+   at Microsoft.AspNetCore.Authorization.AuthorizationMiddleware.Invoke(HttpContext context)
+   at Microsoft.AspNetCore.Authentication.AuthenticationMiddleware.Invoke(HttpContext context)
+   at ClinicMvc.Middleware.GlobalExceptionMiddleware.InvokeAsync(HttpContext context, IErrorLogger errorLogger) in C:\Users\Slave\Desktop\ClinicMvc\ClinicMvc\Middleware\GlobalExceptionMiddleware.cs:line 46
+Внатрешна грешка (InnerException):
+attempt to store duplicate value (visible to active transactions) in unique index "UX_USERS_EMAIL"
+Problematic key value is ("EMAIL" = 'berzherk2004@gmail.com')
+========================================================
+
+========================================================
+Дата и време: 2026-07-31 09:38:06
+HTTP метод:   POST
+URL:          /Account/Register
+Контролер:    Account
+Акција:       Register
+Тип грешка:   FirebirdSql.Data.FirebirdClient.FbException
+Порака:       attempt to store duplicate value (visible to active transactions) in unique index "UX_USERS_EMAIL"
+Problematic key value is ("EMAIL" = 'berzherk2004@gmail.com')
+Stack Trace:
+   at FirebirdSql.Data.FirebirdClient.FbCommand.ExecuteScalarAsync(CancellationToken cancellationToken)
+   at Dapper.SqlMapper.ExecuteScalarImplAsync[T](IDbConnection cnn, CommandDefinition command) in /_/Dapper/SqlMapper.Async.cs:line 1241
+   at ClinicMvc.Repositories.UserRepository.CreateAsync(User user) in C:\Users\Slave\Desktop\ClinicMvc\ClinicMvc\Repositories\UserRepository.cs:line 93
+   at ClinicMvc.Services.PatientAccountService.RegisterAsync(RegisterViewModel model) in C:\Users\Slave\Desktop\ClinicMvc\ClinicMvc\Services\PatientAccountService.cs:line 69
+   at ClinicMvc.Controllers.AccountController.Register(RegisterViewModel model) in C:\Users\Slave\Desktop\ClinicMvc\ClinicMvc\Controllers\AccountController.cs:line 128
+   at Microsoft.AspNetCore.Mvc.Infrastructure.ActionMethodExecutor.TaskOfIActionResultExecutor.Execute(ActionContext actionContext, IActionResultTypeMapper mapper, ObjectMethodExecutor executor, Object controller, Object[] arguments)
+   at Microsoft.AspNetCore.Mvc.Infrastructure.ControllerActionInvoker.<InvokeActionMethodAsync>g__Awaited|12_0(ControllerActionInvoker invoker, ValueTask`1 actionResultValueTask)
+   at Microsoft.AspNetCore.Mvc.Infrastructure.ControllerActionInvoker.<InvokeNextActionFilterAsync>g__Awaited|10_0(ControllerActionInvoker invoker, Task lastTask, State next, Scope scope, Object state, Boolean isCompleted)
+   at Microsoft.AspNetCore.Mvc.Infrastructure.ControllerActionInvoker.Rethrow(ActionExecutedContextSealed context)
+   at Microsoft.AspNetCore.Mvc.Infrastructure.ControllerActionInvoker.Next(State& next, Scope& scope, Object& state, Boolean& isCompleted)
+   at Microsoft.AspNetCore.Mvc.Infrastructure.ControllerActionInvoker.<InvokeInnerFilterAsync>g__Awaited|13_0(ControllerActionInvoker invoker, Task lastTask, State next, Scope scope, Object state, Boolean isCompleted)
+   at Microsoft.AspNetCore.Mvc.Infrastructure.ResourceInvoker.<InvokeNextResourceFilter>g__Awaited|25_0(ResourceInvoker invoker, Task lastTask, State next, Scope scope, Object state, Boolean isCompleted)
+   at Microsoft.AspNetCore.Mvc.Infrastructure.ResourceInvoker.Rethrow(ResourceExecutedContextSealed context)
+   at Microsoft.AspNetCore.Mvc.Infrastructure.ResourceInvoker.Next(State& next, Scope& scope, Object& state, Boolean& isCompleted)
+   at Microsoft.AspNetCore.Mvc.Infrastructure.ResourceInvoker.<InvokeFilterPipelineAsync>g__Awaited|20_0(ResourceInvoker invoker, Task lastTask, State next, Scope scope, Object state, Boolean isCompleted)
+   at Microsoft.AspNetCore.Mvc.Infrastructure.ResourceInvoker.<InvokeAsync>g__Awaited|17_0(ResourceInvoker invoker, Task task, IDisposable scope)
+   at Microsoft.AspNetCore.Mvc.Infrastructure.ResourceInvoker.<InvokeAsync>g__Awaited|17_0(ResourceInvoker invoker, Task task, IDisposable scope)
+   at Microsoft.AspNetCore.Authorization.AuthorizationMiddleware.Invoke(HttpContext context)
+   at Microsoft.AspNetCore.Authentication.AuthenticationMiddleware.Invoke(HttpContext context)
+   at ClinicMvc.Middleware.GlobalExceptionMiddleware.InvokeAsync(HttpContext context, IErrorLogger errorLogger) in C:\Users\Slave\Desktop\ClinicMvc\ClinicMvc\Middleware\GlobalExceptionMiddleware.cs:line 46
+Внатрешна грешка (InnerException):
+attempt to store duplicate value (visible to active transactions) in unique index "UX_USERS_EMAIL"
+Problematic key value is ("EMAIL" = 'berzherk2004@gmail.com')
+========================================================
+

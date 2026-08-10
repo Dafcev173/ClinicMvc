@@ -92,7 +92,7 @@
             </select>
             <button type="button" id="sortDirectionBtn" class="btn btn-outline-secondary btn-sm"
                     onclick="toggleSortDirection()" title="Смени насока на сортирање">
-                Растечки
+                Опаѓачки
             </button>
         </div>
 
@@ -300,7 +300,7 @@
     let dropdowns = { doctors: [], patients: [], statuses: [] };
 
     let currentPage      = 1;
-    let sortDirection     = 'asc';
+    let sortDirection     = 'desc';
 
     function getFilterParams() {
         return {
@@ -450,15 +450,14 @@
         });
     }
 
-    // ── Полнење на dropdown за време - фиксни термини на секои 30 минути,
-    //    во работно време 08:00-16:00 (истата мрежа што се користи и за
-    //    пресметување на слободните термини). ────────────────────────────
+    // ── Полнење на dropdown за време - целиот ден 00:00-23:30, на секои 30 минути,
+    //    секогаш во 24-часовен формат (00:00 до 24:00, без AM/PM). ────────────────
     function fillTimeOptions(selectedTime) {
         const timeSel = document.getElementById('appointmentTime');
         timeSel.innerHTML = '<option value="">-- Избери време --</option>';
 
-        const startMinutes = 8 * 60;   // 08:00
-        const endMinutes   = 16 * 60;  // 16:00 (исклучително - последен термин е 15:30)
+        const startMinutes = 0;        // 00:00
+        const endMinutes   = 24 * 60;  // 24:00 (исклучително - последен термин е 23:30)
 
         for (let m = startMinutes; m < endMinutes; m += 30) {
             const hh = String(Math.floor(m / 60)).padStart(2, '0');

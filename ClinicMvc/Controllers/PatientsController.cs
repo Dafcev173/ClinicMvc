@@ -3,6 +3,7 @@ using ClinicMvc.Repositories;
 using ClinicMvc.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Options;
 
 namespace ClinicMvc.Controllers;
 
@@ -15,17 +16,26 @@ namespace ClinicMvc.Controllers;
 public class PatientsController : Controller
 {
     private readonly IPatientRepository   _patientRepository;
+    private readonly IUserRepository      _userRepository;
     private readonly IAuditLogRepository  _auditLogRepository;
     private readonly ICurrentUserService  _currentUser;
+    private readonly IEmailService        _emailService;
+    private readonly EmailSettings        _emailSettings;
 
     public PatientsController(
         IPatientRepository patientRepository,
+        IUserRepository userRepository,
         IAuditLogRepository auditLogRepository,
-        ICurrentUserService currentUser)
+        ICurrentUserService currentUser,
+        IEmailService emailService,
+        IOptions<EmailSettings> emailSettings)
     {
         _patientRepository  = patientRepository;
+        _userRepository     = userRepository;
         _auditLogRepository = auditLogRepository;
         _currentUser        = currentUser;
+        _emailService        = emailService;
+        _emailSettings        = emailSettings.Value;
     }
 
     private const int PageSize = 10;
@@ -51,14 +61,28 @@ public class PatientsController : Controller
         return View(patients);
     }
 
-    /// <summary>GET: /Patients/Details/5 - детали за пациент и медицинска историја.</summary>
-    public async Task<IActionResult> Details(int id)
+    private const int HistoryPageSize = 10;
+
+    /// <summary>GET: /Patients/Details/5?page=2 - детали за пациент и странирана медицинска историја.</summary>
+    public async Task<IActionResult> Details(int id, int page = 1)
     {
         var patient = await _patientRepository.GetByIdAsync(id);
         if (patient == null) return NotFound();
 
-        var history = await _patientRepository.GetMedicalHistoryAsync(id);
+        var validPage = page < 1 ? 1 : page;
+
+        var history    = await _patientRepository.GetMedicalHistoryPagedAsync(id, validPage, HistoryPageSize);
+        var totalCount = await _patientRepository.GetMedicalHistoryCountAsync(id);
+        var totalPages = (int)Math.Ceiling(totalCount / (double)HistoryPageSize);
+
         ViewBag.MedicalHistory = history;
+        ViewBag.Pagination = new PaginationInfo
+        {
+            CurrentPage = validPage,
+            TotalPages  = totalPages == 0 ? 1 : totalPages,
+            TotalCount  = totalCount,
+            PageSize    = HistoryPageSize
+        };
 
         return View(patient);
     }
@@ -126,6 +150,35 @@ public class PatientsController : Controller
     {
         await _patientRepository.DeleteAsync(id, _currentUser.Username);
         await _auditLogRepository.LogAsync("DELETE", "Patient", id, _currentUser.Username, "Soft delete на пациент");
+
+        // Requirement 5/6: ја бришеме и поврзаната кориснич сметка (со известување по
+        // е-пошта пред бришењето), за таа веднаш да престане да се смета кон лимитот по е-пошта.
+        var user = await _userRepository.GetByPatientIdAsync(id);
+        if (user != null)
+        {
+            if (!string.IsNullOrWhiteSpace(user.Email))
+            {
+                var subject = $"{_emailSettings.ClinicName} - Вашата сметка е избришана";
+                var body = $@"
+                    <p>Здраво,</p>
+                    <p>Ве известуваме дека Вашата пациентска сметка ('{System.Net.WebUtility.HtmlEncode(user.Username)}') во
+                       {System.Net.WebUtility.HtmlEncode(_emailSettings.ClinicName)} е избришана и повеќе не е активна.</p>
+                    <p>Доколку сметате дека ова е грешка или имате прашања, контактирајте нѐ:</p>
+                    <p>{System.Net.WebUtility.HtmlEncode(_emailSettings.ClinicContact)}</p>";
+
+                var sent = await _emailService.SendEmailAsync(user.Email, subject, body);
+                if (!sent)
+                {
+                    await _auditLogRepository.LogAsync("UPDATE", "User", user.Id, _currentUser.Username,
+                        $"Известувањето за бришење на сметката НЕ е испратено (SMTP грешка) - {user.Email}");
+                }
+            }
+
+            await _userRepository.DeleteAsync(user.Id);
+            await _auditLogRepository.LogAsync("DELETE", "User", user.Id, _currentUser.Username,
+                $"Избришана корисничка сметка '{user.Username}' (поврзана со избришан пациент)");
+        }
+
         return Ok(new { success = true });
     }
 }

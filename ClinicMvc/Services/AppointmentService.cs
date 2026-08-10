@@ -5,10 +5,11 @@ using Microsoft.Extensions.Options;
 namespace ClinicMvc.Services;
 
 /// <summary>
-/// Слободните времиња за прикажување (на пациентскиот
-/// портал и на административниот панел) се пресметуваат динамички според стандардното
-/// работно време (SlotSchedule) минус веќе закажаните термини - не постојат посебни
-/// "слободни" редови во базата.
+/// Бизнис логика за термини. Правилото за минимум разлика меѓу термините на ист доктор
+/// е отстрането - наместо тоа, се проверува само точен конфликт (HasConflictAsync).
+/// Слободните термини се предефинирани редови со статус 'Free' во базата - докторот ги
+/// генерира преку својата страница за работно време (GenerateSlotsAsync), а резервацијата
+/// само го зазема постоечкиот слот (BookAppointmentAsync), не создава нов ред.
 /// </summary>
 public class AppointmentService : IAppointmentService
 {
@@ -52,9 +53,6 @@ public class AppointmentService : IAppointmentService
         if (IsInPast(appointment.AppointmentDate, appointment.AppointmentTime))
             errors.Add("Не може да се закаже термин за минато време.");
 
-        if (!SlotSchedule.IsValidSlotTime(appointment.AppointmentTime))
-            errors.Add("Времето мора да биде во работно време (08:00-16:00), на секои 30 минути.");
-
         if (errors.Count == 0 &&
             await _appointmentRepository.HasConflictAsync(appointment.DoctorId, appointment.AppointmentDate, appointment.AppointmentTime, excludeId: 0))
         {
@@ -92,9 +90,6 @@ public class AppointmentService : IAppointmentService
         if (IsInPast(appointment.AppointmentDate, appointment.AppointmentTime))
             errors.Add("Не може да се закаже термин за минато време.");
 
-        if (!SlotSchedule.IsValidSlotTime(appointment.AppointmentTime))
-            errors.Add("Времето мора да биде во работно време (08:00-16:00), на секои 30 минути.");
-
         if (errors.Count == 0 &&
             await _appointmentRepository.HasConflictAsync(appointment.DoctorId, appointment.AppointmentDate, appointment.AppointmentTime, excludeId: appointment.Id))
         {
@@ -113,7 +108,30 @@ public class AppointmentService : IAppointmentService
     public async Task DeleteAppointmentAsync(int id, string username)
     {
         await _appointmentRepository.DeleteAsync(id, username);
-        await _auditLogRepository.LogAsync("DELETE", "Appointment", id, username, "Soft delete на термин");
+        await _auditLogRepository.LogAsync("DELETE", "Appointment", id, username, "Soft delete на термин (Administrator)");
+    }
+
+    /// <summary>
+    /// Requirement 1/2: Доктор кој брише СВОЈ слободен слот - целосно го отстранува од базата
+    /// (за разлика од Administrator soft delete). Не смее да се примени врз резервиран термин
+    /// (со доделен пациент) - таквиот прво треба да се откаже.
+    /// </summary>
+    public async Task<(bool Success, IEnumerable<string> Errors)> DeleteOwnSlotAsync(int id, int doctorId, string username)
+    {
+        var appointment = await _appointmentRepository.GetByIdAsync(id);
+        if (appointment == null)
+            return (false, new[] { "Терминот не постои." });
+
+        if (appointment.DoctorId != doctorId)
+            return (false, new[] { "Не смеете да го бришете распоредот на друг доктор." });
+
+        if (appointment.Status != AppointmentStatus.Free)
+            return (false, new[] { "Може да избришете само сопствен слободен (нерезервиран) слот. Резервиран термин прво откажете го." });
+
+        await _appointmentRepository.HardDeleteAsync(id);
+        await _auditLogRepository.LogAsync("DELETE", "Appointment", id, username, "Doctor трајно го избриша сопствениот слободен слот");
+
+        return (true, Enumerable.Empty<string>());
     }
 
     public async Task<(bool Success, IEnumerable<string> Errors)> BookAppointmentAsync(int doctorId, DateTime date, TimeSpan time, int patientId, string username)
@@ -127,31 +145,131 @@ public class AppointmentService : IAppointmentService
         if (IsInPast(date, time))
             errors.Add("Не може да се закаже термин за минато време.");
 
-        if (!SlotSchedule.IsValidSlotTime(time))
-            errors.Add("Избраното време не е валидно работно време.");
-
         if (errors.Count > 0)
             return (false, errors);
 
-        // Проверка на конфликт токму пред создавање - го намалува (но не елиминира целосно
-        // под многу висока паралелност) ризикот двајца пациенти да го изберат истиот термин.
-        if (await _appointmentRepository.HasConflictAsync(doctorId, date, time, excludeId: 0))
-            return (false, new[] { "За жал, некој друг веќе го закажа овој термин. Изберете друго време." });
+        // Термините сега се предефинирани (Free слотови генерирани од докторот) - резервацијата
+        // само го зазема постоечкиот слот, не создава нов ред.
+        var slot = await _appointmentRepository.GetFreeSlotAsync(doctorId, date, time);
+        if (slot == null)
+            return (false, new[] { "За жал, овој термин повеќе не е слободен. Изберете друго време." });
 
-        var appointment = new Appointment
-        {
-            DoctorId = doctorId,
-            PatientId = patientId,
-            AppointmentDate = date.Date,
-            AppointmentTime = time,
-            Status = AppointmentStatus.Booked
-        };
-
-        var newId = await _appointmentRepository.CreateAsync(appointment, username);
-        await _auditLogRepository.LogAsync("CREATE", "Appointment", newId, username,
+        await _appointmentRepository.BookFreeSlotAsync(slot.Id, patientId, username);
+        await _auditLogRepository.LogAsync("UPDATE", "Appointment", slot.Id, username,
             $"Пациент закажа термин за {date:dd.MM.yyyy} {time}");
 
-        await SendBookingConfirmationAsync(newId, doctorId, patientId, date, time);
+        await SendBookingConfirmationAsync(slot.Id, doctorId, patientId, date, time);
+
+        return (true, Enumerable.Empty<string>());
+    }
+
+    /// <summary>
+    /// Requirement 7/8/9: генерира Free слотови за секој датум во опсег [fromDate, toDate]
+    /// (вклучително), врз основа на работното време на докторот. Овозможува да се пополни
+    /// однапред цел период (пр. цел месец) со еден клик, наместо ден по ден.
+    /// </summary>
+    public async Task<(bool Success, int Generated, IEnumerable<string> Errors)> GenerateSlotsAsync(int doctorId, DateTime fromDate, DateTime toDate, string username)
+    {
+        var doctor = await _doctorRepository.GetByIdAsync(doctorId);
+        if (doctor == null)
+            return (false, 0, new[] { "Лекарот не постои." });
+
+        if (toDate.Date < fromDate.Date)
+            return (false, 0, new[] { "Крајниот датум мора да биде ист или по почетниот датум." });
+
+        if (fromDate.Date < DateTime.Today)
+            return (false, 0, new[] { "Не може да се генерираат термини за минат датум." });
+
+        const int maxDays = 366; // заштита од ненамерно генерирање на пренагромен опсег
+        if ((toDate.Date - fromDate.Date).TotalDays > maxDays)
+            return (false, 0, new[] { $"Опсегот е преголем - максимум {maxDays} дена одеднаш." });
+
+        var duration = TimeSpan.FromMinutes(doctor.SlotDurationMinutes);
+        if (duration <= TimeSpan.Zero || duration > TimeSpan.FromMinutes(60))
+            return (false, 0, new[] { "Должината на терминот мора да биде помеѓу 1 и 60 минути." });
+
+        // Ако WorkEnd <= WorkStart (пр. смена 16:00-00:00), крајот се третира како следниот ден.
+        var end = doctor.WorkEnd <= doctor.WorkStart ? doctor.WorkEnd + TimeSpan.FromHours(24) : doctor.WorkEnd;
+
+        var generated = 0;
+        for (var date = fromDate.Date; date <= toDate.Date; date = date.AddDays(1))
+        {
+            for (var time = doctor.WorkStart; time + duration <= end; time += duration)
+            {
+                var actualTime = TimeSpan.FromTicks(time.Ticks % TimeSpan.FromHours(24).Ticks);
+
+                if (IsInPast(date, actualTime))
+                    continue;
+
+                if (await _appointmentRepository.HasConflictAsync(doctorId, date, actualTime, excludeId: 0))
+                    continue; // веќе постои термин (Free/Booked/Completed) во ова време - не дуплираме
+
+                var slot = new Appointment
+                {
+                    DoctorId = doctorId,
+                    PatientId = null,
+                    AppointmentDate = date,
+                    AppointmentTime = actualTime,
+                    Status = AppointmentStatus.Free
+                };
+                await _appointmentRepository.CreateAsync(slot, username);
+                generated++;
+            }
+        }
+
+        await _auditLogRepository.LogAsync("CREATE", "Appointment", doctorId, username,
+            $"Генерирани {generated} слободни слотови за периодот {fromDate:dd.MM.yyyy} - {toDate:dd.MM.yyyy}");
+
+        return (true, generated, Enumerable.Empty<string>());
+    }
+
+    public async Task<IEnumerable<DaySlotSummary>> GetMonthAvailabilityAsync(int? doctorId, string? specialty, int year, int month)
+    {
+        var monthStart = new DateTime(year, month, 1);
+        var monthEnd = monthStart.AddMonths(1).AddDays(-1);
+        return await _appointmentRepository.GetMonthSlotSummaryAsync(doctorId, specialty, monthStart, monthEnd);
+    }
+
+    /// <summary>Requirement 1: Patient откажување - терминот не се брише, туку се враќа во Free.</summary>
+    public async Task<(bool Success, IEnumerable<string> Errors)> ReleaseAppointmentAsync(int id, string username)
+    {
+        var appointment = await _appointmentRepository.GetByIdAsync(id);
+        if (appointment == null)
+            return (false, new[] { "Терминот не постои." });
+
+        if (appointment.Status != AppointmentStatus.Booked)
+            return (false, new[] { "Може да се откажат само резервирани термини." });
+
+        var doctor = await _doctorRepository.GetByIdAsync(appointment.DoctorId);
+        Patient? patient = appointment.PatientId.HasValue
+            ? await _patientRepository.GetByIdAsync(appointment.PatientId.Value)
+            : null;
+
+        await _appointmentRepository.ReleaseSlotAsync(id, username);
+        await _auditLogRepository.LogAsync("UPDATE", "Appointment", id, username,
+            "Термин откажан од пациент - слотот е повторно слободен за резервација");
+
+        var doctorUser = doctor != null ? await _userRepository.GetByDoctorIdAsync(doctor.Id) : null;
+        if (doctorUser != null && !string.IsNullOrWhiteSpace(doctorUser.Email) && patient != null)
+        {
+            var subject = $"{_emailSettings.ClinicName} - Пациент откажа термин";
+            var body = $@"
+                <p>Здраво д-р {Encode(doctor!.FullName)},</p>
+                <p>Пациентот <strong>{Encode(patient.FullName)}</strong> го откажа следниот термин:</p>
+                <ul>
+                    <li><strong>Датум:</strong> {appointment.AppointmentDate:dd.MM.yyyy}</li>
+                    <li><strong>Време:</strong> {appointment.AppointmentTime:hh\:mm}</li>
+                    <li><strong>Време на откажување:</strong> {DateTime.Now:dd.MM.yyyy HH:mm}</li>
+                </ul>
+                <p>Терминот е повторно слободен за други пациенти.</p>";
+
+            var sent = await _emailService.SendEmailAsync(doctorUser.Email, subject, body);
+            if (!sent)
+            {
+                await _auditLogRepository.LogAsync("UPDATE", "Appointment", id, username,
+                    $"Известувањето до докторот НЕ е испратено (SMTP грешка) - {doctorUser.Email}");
+            }
+        }
 
         return (true, Enumerable.Empty<string>());
     }
@@ -256,12 +374,15 @@ public class AppointmentService : IAppointmentService
         return (true, Enumerable.Empty<string>());
     }
 
+    /// <summary>
+    /// Ги враќа слободните времиња за доктор на конкретен датум - веќе постоечки 'Free' слотови
+    /// (генерирани од докторот преку неговата страница за работно време), а не пресметани
+    /// динамички по фиксна 08:00-16:00 мрежа (Requirement 7/8/9).
+    /// </summary>
     public async Task<IEnumerable<TimeSpan>> GetFreeTimesAsync(int doctorId, DateTime date)
     {
-        var bookedTimes = (await _appointmentRepository.GetBookedTimesAsync(doctorId, date)).ToHashSet();
-        return SlotSchedule.GetAllSlotTimes()
-            .Where(t => !bookedTimes.Contains(t))
-            .Where(t => !IsInPast(date, t));
+        var freeTimes = await _appointmentRepository.GetFreeSlotTimesAsync(doctorId, date);
+        return freeTimes.Where(t => !IsInPast(date, t));
     }
 
     /// <summary>Дали дадениот датум/време веќе е поминато во однос на моменталното време.</summary>

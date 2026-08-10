@@ -165,4 +165,31 @@ public class PatientRepository : IPatientRepository
                               ORDER BY a.APPOINTMENTDATE DESC, a.APPOINTMENTTIME DESC";
         return await connection.QueryAsync<Appointment>(sql, new { PatientId = patientId });
     }
+
+    /// <summary>Странирана верзија на медицинската историја - 10 по страница на Patient Details.</summary>
+    public async Task<IEnumerable<Appointment>> GetMedicalHistoryPagedAsync(int patientId, int page, int pageSize)
+    {
+        using var connection = _connectionFactory.CreateConnection();
+        var validPage = page < 1 ? 1 : page;
+        var skip = (validPage - 1) * pageSize;
+
+        const string sql = @"SELECT FIRST @PageSize SKIP @Skip
+                                a.ID, a.DOCTORID, a.PARIENTID AS PATIENTID,
+                                a.APPOINTMENTDATE, a.APPOINTMENTTIME, a.STATUS, a.NOTES,
+                                (d.FIRSTNAME || ' ' || d.LASTNAME) AS DOCTORNAME,
+                                d.SPECIALTY AS DOCTORSPECIALTY
+                              FROM APPOINTMENTS a
+                              JOIN DOCTORS d ON d.ID = a.DOCTORID
+                              WHERE a.PARIENTID = @PatientId AND a.ISDELETED = FALSE
+                              ORDER BY a.APPOINTMENTDATE DESC, a.APPOINTMENTTIME DESC";
+        return await connection.QueryAsync<Appointment>(sql, new { PatientId = patientId, PageSize = pageSize, Skip = skip });
+    }
+
+    public async Task<int> GetMedicalHistoryCountAsync(int patientId)
+    {
+        using var connection = _connectionFactory.CreateConnection();
+        const string sql = @"SELECT COUNT(*) FROM APPOINTMENTS
+                              WHERE PARIENTID = @PatientId AND ISDELETED = FALSE";
+        return await connection.ExecuteScalarAsync<int>(sql, new { PatientId = patientId });
+    }
 }

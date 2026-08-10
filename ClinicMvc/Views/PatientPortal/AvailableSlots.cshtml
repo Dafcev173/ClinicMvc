@@ -1,5 +1,5 @@
-@* Прелистување и закажување слободни термини - филтри по специјалност/лекар/датум.
-   Слободните времиња се пресметуваат динамички за избраниот датум (задолжителен). *@
+@* Прелистување и закажување слободни термини - филтри по специјалност/лекар и клик на
+   зелен ден во календарот (нема слободна листа/native date picker - само календарот). *@
 @model AvailableSlotsViewModel
 @{
     ViewData["Title"] = "Закажи термин";
@@ -10,32 +10,46 @@
 <div class="card mb-3">
     <div class="card-body">
         <form id="filterForm" class="row g-3">
-            <div class="col-md-3">
+            <div class="col-md-4">
                 <label class="form-label">Специјалност</label>
                 <select id="Specialty" name="Specialty" class="form-select" asp-items="Model.Specialties">
                     <option value="">-- Сите --</option>
                 </select>
             </div>
-            <div class="col-md-4">
+            <div class="col-md-5">
                 <label class="form-label">Лекар</label>
                 <select id="DoctorId" name="DoctorId" class="form-select" asp-items="Model.Doctors">
                     <option value="">-- Сите --</option>
                 </select>
             </div>
-            <div class="col-md-3">
-                <label class="form-label">Датум <span class="text-danger">*</span></label>
-                <input type="date" id="Date" name="Date" class="form-control" required />
-            </div>
-            <div class="col-md-2 d-flex align-items-end">
+            <div class="col-md-3 d-flex align-items-end">
                 <button type="button" id="btnFilter" class="btn btn-primary w-100">Филтрирај</button>
             </div>
         </form>
     </div>
 </div>
 
+@* Единствениот начин да се избере датум е преку овој календар - нема native date picker.
+   Секогаш видлив, клик само на зелен датум (има слободни термини). *@
+<div class="card mb-3">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <button type="button" class="btn btn-sm btn-outline-secondary" id="calPrev">&laquo; Претходен</button>
+        <strong id="calTitle"></strong>
+        <button type="button" class="btn btn-sm btn-outline-secondary" id="calNext">Следен &raquo;</button>
+    </div>
+    <div class="card-body">
+        <p class="small text-muted mb-2">
+            <span class="badge bg-success">&nbsp;</span> има слободни термини &nbsp;
+            <span class="badge bg-danger">&nbsp;</span> сите термини се зафатени &nbsp;
+            <span class="badge bg-light text-dark border">&nbsp;</span> нема поставено термини
+        </p>
+        <div id="calendarGrid" class="d-flex flex-wrap gap-1"></div>
+    </div>
+</div>
+
 <div id="alertBox"></div>
 <div id="slotsContainer">
-    <p class="text-muted">Се вчитува...</p>
+    <p class="text-muted">Изберете зелен датум од календарот погоре за да ги видите слободните термини.</p>
 </div>
 
 @Html.AntiForgeryToken()
@@ -46,15 +60,19 @@
         const alertBox = document.getElementById('alertBox');
         const token = document.querySelector('input[name="__RequestVerificationToken"]')?.value;
 
-        async function loadSlots() {
+        async function loadSlots(dateStr) {
+            if (!dateStr) {
+                slotsContainer.innerHTML = '<p class="text-muted">Изберете зелен датум од календарот погоре за да ги видите слободните термини.</p>';
+                return;
+            }
+
             const specialty = document.getElementById('Specialty').value;
             const doctorId = document.getElementById('DoctorId').value;
-            const date = document.getElementById('Date').value;
 
             const params = new URLSearchParams();
             if (specialty) params.append('Specialty', specialty);
             if (doctorId) params.append('DoctorId', doctorId);
-            if (date) params.append('Date', date);
+            params.append('Date', dateStr);
 
             const response = await fetch('@Url.Action("LoadSlots")?' + params.toString());
             slotsContainer.innerHTML = await response.text();
@@ -80,22 +98,117 @@
 
                     if (response.ok) {
                         alertBox.innerHTML = '<div class="alert alert-success">Терминот е успешно закажан! Проверете ја вашата е-пошта за потврда.</div>';
-                        loadSlots();
+                        loadSlots(selectedDate);
+                        loadCalendar();
                     } else {
                         const data = await response.json().catch(() => null);
                         const msg = data?.errors?.join(' ') || 'Настана грешка при закажување.';
                         alertBox.innerHTML = '<div class="alert alert-danger">' + msg + '</div>';
                         this.disabled = false;
-                        loadSlots();
+                        loadSlots(selectedDate);
                     }
                 });
             });
         }
 
-        document.getElementById('btnFilter').addEventListener('click', loadSlots);
+        // ── Календар - зелено/црвено по датум, единствениот начин да се избере датум ──
+        const monthNames = ['Јануари','Февруари','Март','Април','Мај','Јуни','Јули','Август','Септември','Октомври','Ноември','Декември'];
+        const today = new Date();
+        let calYear = today.getFullYear();
+        let calMonth = today.getMonth() + 1; // 1-12
+        let selectedDate = null;
 
-        // Датумот по default е денес - слободните времиња секогаш се пресметуваат за конкретен датум
-        document.getElementById('Date').value = new Date().toISOString().split('T')[0];
-        loadSlots();
+        async function loadCalendar() {
+            document.getElementById('calTitle').textContent = `${monthNames[calMonth - 1]} ${calYear}`;
+
+            // Прво го цртаме самиот скелет на календарот (сите датуми, неутрални) -
+            // ова НЕ зависи од успехот на fetch-от подолу, за календарот секогаш да е видлив
+            // и кликабилен дури и ако вчитувањето на статусите (зелено/црвено) не успее.
+            const grid = document.getElementById('calendarGrid');
+            grid.innerHTML = '';
+
+            const daysInMonth = new Date(calYear, calMonth, 0).getDate();
+            const todayStr = new Date().toISOString().split('T')[0];
+            const buttons = {};
+
+            for (let day = 1; day <= daysInMonth; day++) {
+                const dateStr = `${calYear}-${String(calMonth).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.textContent = day;
+                btn.className = 'btn btn-sm btn-light text-muted';
+                btn.style.width = '2.5rem';
+                btn.disabled = true;
+
+                if (dateStr === selectedDate) btn.classList.add('border', 'border-3', 'border-dark');
+
+                grid.appendChild(btn);
+                buttons[dateStr] = { btn, isPast: dateStr < todayStr };
+            }
+
+            // Потоа го бараме статусот (зелено/црвено) по датум и ги бојадисуваме копчињата.
+            try {
+                const params = new URLSearchParams({ year: calYear, month: calMonth });
+                const specialty = document.getElementById('Specialty').value;
+                const doctorId = document.getElementById('DoctorId').value;
+                if (specialty) params.append('specialty', specialty);
+                if (doctorId) params.append('doctorId', doctorId);
+
+                const response = await fetch('@Url.Action("LoadCalendar")?' + params.toString());
+                if (!response.ok) throw new Error(`LoadCalendar вратил статус ${response.status}`);
+
+                const days = await response.json();
+
+                days.forEach(info => {
+                    const entry = buttons[info.date];
+                    if (!entry || entry.isPast) return;
+
+                    const { btn } = entry;
+                    btn.disabled = true;
+                    btn.className = 'btn btn-sm';
+                    btn.style.width = '2.5rem';
+
+                    if (info.status === 'green') {
+                        btn.classList.add('btn-success');
+                        btn.title = `${info.freeCount} слободни термини`;
+                        btn.disabled = false;
+                        btn.addEventListener('click', () => selectCalendarDate(info.date));
+                    } else {
+                        btn.classList.add('btn-danger');
+                        btn.title = 'Сите термини се зафатени';
+                    }
+
+                    if (info.date === selectedDate) btn.classList.add('border', 'border-3', 'border-dark');
+                });
+            } catch (err) {
+                console.error('Не успеа да се вчита статусот на календарот:', err);
+                alertBox.innerHTML = '<div class="alert alert-warning">Не успеавме да ги вчитаме слободните термини за овој месец. Обидете се повторно подоцна или контактирајте нѐ.</div>';
+            }
+        }
+
+        function selectCalendarDate(dateStr) {
+            selectedDate = dateStr;
+            loadSlots(selectedDate);
+            loadCalendar();
+        }
+
+        document.getElementById('calPrev').addEventListener('click', () => {
+            calMonth--;
+            if (calMonth < 1) { calMonth = 12; calYear--; }
+            loadCalendar();
+        });
+        document.getElementById('calNext').addEventListener('click', () => {
+            calMonth++;
+            if (calMonth > 12) { calMonth = 1; calYear++; }
+            loadCalendar();
+        });
+        document.getElementById('Specialty').addEventListener('change', () => { loadCalendar(); loadSlots(selectedDate); });
+        document.getElementById('DoctorId').addEventListener('change', () => { loadCalendar(); loadSlots(selectedDate); });
+        document.getElementById('btnFilter').addEventListener('click', () => { loadCalendar(); loadSlots(selectedDate); });
+
+        // Календарот е секогаш видлив - НЕ се вчитува листа на слотови додека пациентот
+        // не кликне на зелен датум.
+        loadCalendar();
     </script>
 }

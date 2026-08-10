@@ -24,6 +24,7 @@
             @if (User.IsInRole("Doctor"))
             {
                 <a class="nav-link" asp-controller="DoctorDashboard" asp-action="Index">Мој dashboard</a>
+                <a class="nav-link" asp-controller="DoctorDashboard" asp-action="WorkingHours">Работно време</a>
                 <a class="nav-link" asp-controller="Appointments" asp-action="Index">Мои термини</a>
                 <a class="nav-link" asp-controller="Patients" asp-action="Index">Пациенти</a>
             }

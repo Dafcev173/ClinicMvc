@@ -105,6 +105,27 @@ public class PatientPortalController : Controller
     }
 
     /// <summary>
+    /// GET: /PatientPortal/LoadCalendar - Requirement 3: месечен календар за одбирање датум.
+    /// Враќа JSON листа со статус по датум: "green" (има слободни термини), "red" (сите се
+    /// зафатени) или отсутен датум (нема ниту еден генериран термин тој ден).
+    /// </summary>
+    [HttpGet]
+    public async Task<IActionResult> LoadCalendar(int? doctorId, string? specialty, int year, int month)
+    {
+        var summary = await _appointmentService.GetMonthAvailabilityAsync(doctorId, specialty, year, month);
+
+        var days = summary.Select(d => new
+        {
+            date = d.Date.ToString("yyyy-MM-dd"),
+            status = d.FreeCount > 0 ? "green" : "red",
+            freeCount = d.FreeCount,
+            totalCount = d.TotalCount
+        });
+
+        return Json(days);
+    }
+
+    /// <summary>
     /// POST: /PatientPortal/Book - го закажува избраното слободно време за најавениот пациент.
     /// </summary>
     [HttpPost]
@@ -139,7 +160,9 @@ public class PatientPortalController : Controller
         if (appointment.PatientId != MyPatientId.Value)
             return Forbid();
 
-        var (success, errors) = await _appointmentService.CancelAppointmentAsync(id, _currentUser.Username, "Patient");
+        // Requirement 1: пациентско откажување НЕ го брише слотот - само го ослободува
+        // (PatientId = NULL, статус Free) за да може веднаш повторно да се резервира.
+        var (success, errors) = await _appointmentService.ReleaseAppointmentAsync(id, _currentUser.Username);
         if (!success)
             return BadRequest(new { success = false, errors });
 

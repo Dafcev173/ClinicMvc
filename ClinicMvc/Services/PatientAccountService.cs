@@ -37,8 +37,8 @@ public class PatientAccountService : IPatientAccountService
         if (await _userRepository.GetByUsernameAsync(model.Username) != null)
             errors.Add("Ова корисничко ime веќе постои.");
 
-        if (await _userRepository.EmailExistsAsync(model.Email))
-            errors.Add("Веќе постои сметка со оваа е-пошта адреса.");
+        if (await _userRepository.CountByEmailAsync(model.Email) >= AccountLimits.MaxAccountsPerEmail)
+            errors.Add($"Веќе постојат максимум {AccountLimits.MaxAccountsPerEmail} сметки со оваа е-пошта адреса.");
 
         if (await _patientRepository.EmbgExistsAsync(model.Embg))
             errors.Add("ЕМБГ веќе постои во системот.");

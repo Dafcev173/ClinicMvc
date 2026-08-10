@@ -21,6 +21,11 @@
          native crash, и iText7 кој прави background мрежен повик за лиценца/телеметрија
          што можеше да го урне целиот процес ако мрежниот повик не успее чисто). -->
     <PackageReference Include="PdfSharpCore" Version="1.3.65" />
+    <!-- JWT Bearer автентикација - за JSON API-то (/api/...), одделно од cookie-базираната
+         автентикација на MVC делот на апликацијата. -->
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="8.0.10" />
+    <!-- Swagger/OpenAPI - интерактивна документација и тестирање на /api/... на /swagger -->
+    <PackageReference Include="Swashbuckle.AspNetCore" Version="6.6.2" />
   </ItemGroup>
 
 </Project>
